@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MS DAT Merge Tool</title>
+<style>
+:root {
+  --bg: #eef2f6;
+  --panel: #ffffff;
+  --line: #d7dee8;
+  --text: #17202a;
+  --muted: #667085;
+  --accent: #2767a3;
+  --green: #5f846e;
+  --danger: #b84646;
+  --soft: #f7fafc;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: Arial, Helvetica, sans-serif;
+}
+header {
+  min-height: 58px;
+  padding: 10px 18px;
+  background: #1f2d3d;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+h1 { margin: 0; font-size: 18px; line-height: 1.2; }
+.status { color: rgba(255,255,255,.7); font-size: 12px; text-align: right; }
+main {
+  max-width: 1380px;
+  margin: 0 auto;
+  padding: 14px;
+  display: grid;
+  grid-template-columns: 340px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+  box-shadow: 0 1px 4px rgba(17,24,39,.07);
+}
+.side { display: grid; gap: 12px; }
+.panel h2 {
+  margin: 0 0 10px;
+  font-size: 14px;
+  line-height: 1.2;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+label {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: #344054;
+  margin: 0 0 4px;
+}
+input, select {
+  width: 100%;
+  min-height: 34px;
+  border: 1px solid #c7d0dd;
+  border-radius: 5px;
+  background: #fff;
+  color: var(--text);
+  font: 13px Arial, Helvetica, sans-serif;
+  padding: 7px 8px;
+}
+button, .file-btn {
+  min-height: 34px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: #edf3f8;
+  color: #203040;
+  font: 700 13px Arial, Helvetica, sans-serif;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 12px;
+}
+button.primary, .file-btn.primary { background: var(--accent); color: #fff; }
+button.good { background: var(--green); color: #fff; }
+button.danger { background: var(--danger); color: #fff; }
+button:disabled { opacity: .48; cursor: not-allowed; }
+.file-btn input { display: none; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.muted { color: var(--muted); font-size: 12px; line-height: 1.45; }
+.summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(120px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.metric {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--soft);
+  padding: 10px;
+}
+.metric strong { display: block; font-size: 20px; line-height: 1.2; }
+.metric span { color: var(--muted); font-size: 12px; }
+.table-wrap {
+  overflow: auto;
+  max-height: calc(100vh - 235px);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+table {
+  border-collapse: collapse;
+  width: max-content;
+  min-width: 100%;
+  font-size: 12px;
+}
+th, td {
+  padding: 6px 8px;
+  border-bottom: 1px solid #edf1f5;
+  text-align: right;
+  white-space: nowrap;
+}
+th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #1f4e78;
+  color: #fff;
+  font-weight: 700;
+}
+th:first-child, td:first-child {
+  position: sticky;
+  left: 0;
+}
+td:first-child { background: #fbfcfe; }
+th:first-child { z-index: 2; }
+.log {
+  min-height: 72px;
+  max-height: 170px;
+  overflow: auto;
+  border: 1px solid #d7dee8;
+  border-radius: 6px;
+  background: #fbfcfe;
+  padding: 8px;
+  font-size: 12px;
+  color: #344054;
+  line-height: 1.45;
+}
+@media (max-width: 920px) {
+  main { grid-template-columns: 1fr; }
+  .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>MS DAT Merge Tool</h1>
+  </div>
+  <div id="top-status" class="status">Ready</div>
+</header>
+
+<main>
+  <aside class="side">
+    <section class="panel">
+      <h2>输入</h2>
+      <div class="row">
+        <label class="file-btn primary">选择文件夹
+          <input id="folder-input" type="file" webkitdirectory multiple>
+        </label>
+        <label class="file-btn">选择文件
+          <input id="file-input" type="file" multiple accept=".dat,.isi,.bin">
+        </label>
+      </div>
+      <div id="file-note" class="muted" style="margin-top:8px">0 files</div>
+    </section>
+
+    <section class="panel">
+      <h2>时间转 CSV</h2>
+      <div class="row">
+        <label class="file-btn">选择 TXT/CSV
+          <input id="time-file-input" type="file" accept=".txt,.csv,.tsv,text/plain,text/csv">
+        </label>
+      </div>
+      <div class="grid" style="margin-top:10px">
+        <div>
+          <label>加秒数</label>
+          <input id="time-offset" type="number" step="1" value="82400">
+        </div>
+        <div>
+          <label>文件名</label>
+          <input id="time-output-name" type="text" value="time_converted.csv">
+        </div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button id="convert-time-csv" class="good" disabled>下载 CSV</button>
+      </div>
+      <div id="time-file-note" class="muted" style="margin-top:8px">No file</div>
+    </section>
+
+    <section class="panel">
+      <h2>Cycle 合并</h2>
+      <div class="row">
+        <label class="file-btn">选择文件夹
+          <input id="cycle-folder-input" type="file" webkitdirectory multiple>
+        </label>
+        <label class="file-btn">选择文件
+          <input id="cycle-file-input" type="file" multiple accept=".txt,.csv,.tsv,text/plain,text/csv">
+        </label>
+      </div>
+      <div class="grid" style="margin-top:10px">
+        <div>
+          <label>时间列</label>
+          <select id="cycle-time-column">
+            <option value="Time (s)" selected>Time (s)</option>
+            <option value="Corrected time (s)">Corrected time (s)</option>
+          </select>
+        </div>
+        <div>
+          <label>文件名</label>
+          <input id="cycle-output-name" type="text" value="cycle_merged.csv">
+        </div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button id="merge-cycle-csv" class="good" disabled>下载 CSV</button>
+      </div>
+      <div id="cycle-note" class="muted" style="margin-top:8px">0 files</div>
+    </section>
+
+    <section class="panel">
+      <h2>换算</h2>
+      <div class="grid">
+        <div>
+          <label>载气流速</label>
+          <input id="flow" type="number" step="0.1" value="7.2">
+        </div>
+        <div>
+          <label>时间单位</label>
+          <select id="time-unit">
+            <option value="sec" selected>sec</option>
+            <option value="min">min</option>
+          </select>
+        </div>
+        <div>
+          <label>ppm 系数</label>
+          <input id="ppm-factor" type="number" step="0.000001" value="0.000001">
+        </div>
+        <div>
+          <label>mol 系数</label>
+          <input id="mol-factor" type="number" step="0.0000001" value="0.0000446">
+        </div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button id="process-btn" class="primary" disabled>合并</button>
+        <button id="clear-btn" class="danger">清空</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>导出</h2>
+      <div class="row">
+        <button id="export-csv" class="good" disabled>导出 CSV</button>
+        <button id="export-xls" class="good" disabled>导出 Excel</button>
+      </div>
+      <div class="muted" style="margin-top:8px">Excel 导出为 .xls，可直接用 Excel 打开。</div>
+    </section>
+
+    <section class="panel">
+      <h2>日志</h2>
+      <div id="log" class="log"></div>
+    </section>
+  </aside>
+
+  <section class="panel">
+    <div class="summary">
+      <div class="metric"><strong id="metric-files">0</strong><span>files</span></div>
+      <div class="metric"><strong id="metric-channels">0</strong><span>channels</span></div>
+      <div class="metric"><strong id="metric-rows">0</strong><span>rows</span></div>
+      <div class="metric"><strong id="metric-duration">0</strong><span>time span</span></div>
+    </div>
+    <div class="table-wrap">
+      <table id="preview-table">
+        <thead><tr><th>time</th></tr></thead>
+        <tbody><tr><td class="muted">No data</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+const state = {
+  files: [],
+  headers: [],
+  rows: [],
+  summary: null,
+  timeConvertFile: null,
+  cycleFiles: []
+};
+
+const $ = (id) => document.getElementById(id);
+
+$("folder-input").addEventListener("change", (event) => addFiles(event.target.files));
+$("file-input").addEventListener("change", (event) => addFiles(event.target.files));
+$("process-btn").addEventListener("click", processFiles);
+$("clear-btn").addEventListener("click", clearAll);
+$("export-csv").addEventListener("click", exportCsv);
+$("export-xls").addEventListener("click", exportXls);
+$("time-file-input").addEventListener("change", setTimeConvertFile);
+$("convert-time-csv").addEventListener("click", convertTimeCsv);
+$("cycle-folder-input").addEventListener("change", (event) => addCycleFiles(event.target.files));
+$("cycle-file-input").addEventListener("change", (event) => addCycleFiles(event.target.files));
+$("merge-cycle-csv").addEventListener("click", mergeCycleCsv);
+
+function addFiles(fileList) {
+  const incoming = Array.from(fileList || []);
+  const seen = new Set(state.files.map(fileKey));
+  incoming.forEach((file) => {
+    const key = fileKey(file);
+    if (!seen.has(key)) {
+      state.files.push(file);
+      seen.add(key);
+    }
+  });
+  state.files.sort((a, b) => filePath(a).localeCompare(filePath(b), undefined, {numeric: true, sensitivity: "base"}));
+  updateFileState();
+}
+
+function fileKey(file) {
+  return `${file.webkitRelativePath || file.name}:${file.size}:${file.lastModified}`;
+}
+
+function filePath(file) {
+  return file.webkitRelativePath || file.name;
+}
+
+function updateFileState() {
+  $("file-note").textContent = `${state.files.length} files`;
+  $("metric-files").textContent = state.files.length;
+  $("process-btn").disabled = !state.files.some((file) => /^(\d+)-(\d+)\.dat$/i.test(file.name));
+  setStatus(state.files.length ? "Files loaded" : "Ready");
+}
+
+function addCycleFiles(fileList) {
+  const incoming = Array.from(fileList || []).filter((file) => !file.name.startsWith("."));
+  const seen = new Set(state.cycleFiles.map(fileKey));
+  incoming.forEach((file) => {
+    const key = fileKey(file);
+    if (!seen.has(key)) {
+      state.cycleFiles.push(file);
+      seen.add(key);
+    }
+  });
+  state.cycleFiles.sort(compareCycleFiles);
+  updateCycleState();
+}
+
+function updateCycleState() {
+  const valid = state.cycleFiles.filter((file) => parseCycleMeta(file));
+  $("cycle-note").textContent = `${state.cycleFiles.length} files, ${valid.length} cycle files`;
+  $("merge-cycle-csv").disabled = !valid.length;
+  if (valid.length) setStatus("Cycle files loaded");
+}
+
+function compareCycleFiles(a, b) {
+  const ma = parseCycleMeta(a);
+  const mb = parseCycleMeta(b);
+  if (ma && mb) return ma.cycle - mb.cycle || ma.rank - mb.rank || filePath(a).localeCompare(filePath(b), undefined, {numeric: true, sensitivity: "base"});
+  if (ma) return -1;
+  if (mb) return 1;
+  return filePath(a).localeCompare(filePath(b), undefined, {numeric: true, sensitivity: "base"});
+}
+
+function parseCycleMeta(file) {
+  const m = String(file.name || "").match(/(?:^|[-_\s])(\d+)[-_\s]+(charge|discharge)(?=\.|[-_\s]|$)/i);
+  if (!m) return null;
+  const step = m[2].toLowerCase();
+  return { cycle: Number(m[1]), step, rank: step === "charge" ? 0 : 1 };
+}
+
+async function mergeCycleCsv() {
+  const files = state.cycleFiles
+    .map((file) => ({file, meta: parseCycleMeta(file)}))
+    .filter((item) => item.meta)
+    .sort((a, b) => compareCycleFiles(a.file, b.file));
+  if (!files.length) return;
+
+  try {
+    setStatus("Merging cycles");
+    log("");
+    const timeColumn = $("cycle-time-column").value;
+    const outputRows = [];
+
+    for (const item of files) {
+      const text = await item.file.text();
+      const table = parseDelimitedTable(text);
+      if (table.length < 2) {
+        log(`Skipped empty: ${filePath(item.file)}`);
+        continue;
+      }
+      const fileHeaders = table[0];
+      const timeIndex = findColumnIndex(fileHeaders, [timeColumn, "Time (s)", "time"]);
+      const potentialIndex = findColumnIndex(fileHeaders, ["WE(1).Potential (V)", "Potential (V)", "potential"]);
+      if (timeIndex < 0 || potentialIndex < 0) {
+        log(`Skipped columns: ${filePath(item.file)}`);
+        continue;
+      }
+      table.slice(1).forEach((row) => {
+        if (!row.some((cell) => cell !== "")) return;
+        outputRows.push([row[timeIndex] ?? "", row[potentialIndex] ?? ""]);
+      });
+    }
+
+    if (!outputRows.length) throw new Error("No cycle rows found.");
+    const outputHeaders = ["time", "Potential (V)"];
+    const csv = [outputHeaders, ...outputRows].map((row) => row.map(csvCell).join(",")).join("\n");
+    downloadBlob(csv, csvFilename($("cycle-output-name").value), "text/csv;charset=utf-8");
+
+    setStatus("Done");
+    log(`Cycle files: ${files.length}`);
+    log(`Rows: ${outputRows.length}`);
+    log(`Order: ${files.map((item) => `${item.meta.cycle}-${item.meta.step}`).join(", ")}`);
+  } catch (err) {
+    setStatus("Error");
+    log(err.message || String(err));
+  }
+}
+
+function findColumnIndex(headers, names) {
+  const normalized = headers.map((header) => normalizeHeader(header));
+  for (const name of names) {
+    const index = normalized.indexOf(normalizeHeader(name));
+    if (index >= 0) return index;
+  }
+  return -1;
+}
+
+function normalizeHeader(header) {
+  return String(header || "").replace(/^\uFEFF/, "").trim().toLowerCase();
+}
+
+function setTimeConvertFile(event) {
+  const file = event.target.files && event.target.files[0] ? event.target.files[0] : null;
+  state.timeConvertFile = file;
+  $("convert-time-csv").disabled = !file;
+  $("time-file-note").textContent = file ? file.name : "No file";
+  if (file) {
+    $("time-output-name").value = file.name.replace(/\.[^.]+$/, "") + ".csv";
+    setStatus("File loaded");
+  }
+}
+
+async function convertTimeCsv() {
+  if (!state.timeConvertFile) return;
+  try {
+    setStatus("Converting");
+    const offset = readNumber("time-offset", 0);
+    const text = await state.timeConvertFile.text();
+    const rows = parseDelimitedTable(text);
+    if (rows.length < 2) throw new Error("No table data found.");
+
+    const headers = rows[0];
+    const timeIndex = headers.findIndex((header) => header.trim().toLowerCase() === "time");
+    if (timeIndex < 0) throw new Error("No time column found.");
+
+    headers[timeIndex] = "time(s)";
+    const outputRows = [headers];
+    rows.slice(1).forEach((row, index) => {
+      if (!row.some((cell) => cell !== "")) return;
+      if (!row[timeIndex]) throw new Error(`Missing time at row ${index + 2}.`);
+      row[timeIndex] = round(parseTimeSeconds(row[timeIndex]) + offset, 6);
+      outputRows.push(row);
+    });
+
+    const csv = outputRows.map((row) => row.map(csvCell).join(",")).join("\n");
+    downloadBlob(csv, csvFilename($("time-output-name").value), "text/csv;charset=utf-8");
+    setStatus("Done");
+    log(`Converted: ${state.timeConvertFile.name}`);
+    log(`Rows: ${outputRows.length - 1}`);
+  } catch (err) {
+    setStatus("Error");
+    log(err.message || String(err));
+  }
+}
+
+function parseDelimitedTable(text) {
+  const lines = String(text || "").split(/\r\n|\n|\r/);
+  const first = lines.find((line) => line.trim()) || "";
+  const delimiter = detectDelimiter(first);
+  return lines.map((line) => {
+    const row = parseDelimitedLine(line, delimiter).map((cell, index) => {
+      const clean = index === 0 ? cell.replace(/^\uFEFF/, "") : cell;
+      return clean.trim();
+    });
+    while (row.length && row[row.length - 1] === "") row.pop();
+    return row;
+  }).filter((row) => row.length);
+}
+
+function detectDelimiter(line) {
+  return ["\t", ";", ","]
+    .map((delimiter) => ({ delimiter, count: (line.match(new RegExp(escapeRegExp(delimiter), "g")) || []).length }))
+    .sort((a, b) => b.count - a.count)[0].delimiter;
+}
+
+function escapeRegExp(text) {
+  return String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function parseDelimitedLine(line, delimiter) {
+  const cells = [];
+  let cell = "";
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cell += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === delimiter && !inQuotes) {
+      cells.push(cell);
+      cell = "";
+    } else {
+      cell += ch;
+    }
+  }
+  cells.push(cell);
+  return cells;
+}
+
+function parseTimeSeconds(value) {
+  const text = String(value ?? "").trim();
+  if (/^-?\d+(?:\.\d+)?$/.test(text)) return Number(text);
+  const parts = text.split(":").map(Number);
+  if (parts.length === 3 && parts.every(Number.isFinite)) {
+    return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  }
+  if (parts.length === 2 && parts.every(Number.isFinite)) {
+    return parts[0] * 60 + parts[1];
+  }
+  throw new Error(`Invalid time: ${text}`);
+}
+
+function csvFilename(name) {
+  const clean = String(name || "").trim() || "time_converted.csv";
+  return /\.csv$/i.test(clean) ? clean : `${clean}.csv`;
+}
+
+async function processFiles() {
+  try {
+    setStatus("Processing");
+    log("");
+    const flow = readNumber("flow", 7.2);
+    const ppmFactor = readNumber("ppm-factor", 0.000001);
+    const molFactor = readNumber("mol-factor", 0.0000446);
+    const factor = ppmFactor * flow * molFactor * 1000000000;
+    const timeUnit = $("time-unit").value;
+
+    const isiStarts = inferStarts(state.files);
+    const channelFiles = state.files
+      .filter((file) => /^(\d+)-(\d+)\.dat$/i.test(file.name))
+      .map((file) => {
+        const [, mass, part] = file.name.match(/^(\d+)-(\d+)\.dat$/i);
+        return { file, mass: Number(mass), part: Number(part), dir: dirPath(file) };
+      })
+      .sort((a, b) => a.mass - b.mass || a.part - b.part || filePath(a.file).localeCompare(filePath(b.file)));
+
+    if (!channelFiles.length) throw new Error("No channel dat files found.");
+
+    const parsed = [];
+    for (const item of channelFiles) {
+      const text = await item.file.text();
+      const points = parsePlotExport(text);
+      if (!points.length) {
+        log(`Skipped empty: ${filePath(item.file)}`);
+        continue;
+      }
+      const start = isiStarts.get(item.dir) ?? null;
+      parsed.push({...item, points, start});
+    }
+
+    const masses = [...new Set(parsed.map((item) => item.mass))].sort((a, b) => a - b);
+    const absoluteAvailable = parsed.every((item) => Number.isFinite(item.start));
+    const firstAbs = absoluteAvailable
+      ? Math.min(...parsed.map((item) => item.start + item.points[0][0]))
+      : null;
+    const partOffsets = absoluteAvailable ? null : fallbackPartOffsets(parsed);
+
+    const wide = new Map();
+    const counts = new Map(masses.map((mass) => [mass, 0]));
+
+    parsed.forEach((item) => {
+      item.points.forEach(([x, y]) => {
+        const sec = absoluteAvailable
+          ? item.start + x - firstAbs
+          : partOffsets.get(item.part) + x - partOffsets.get(`${item.part}:firstX`);
+        const time = round(timeUnit === "min" ? sec / 60 : sec, 6);
+        const value = y * factor;
+        if (!wide.has(time)) wide.set(time, { time });
+        wide.get(time)[item.mass] = value;
+        counts.set(item.mass, counts.get(item.mass) + 1);
+      });
+    });
+
+    const times = [...wide.keys()].sort((a, b) => a - b);
+    state.headers = ["time", ...masses.map(String)];
+    state.rows = times.map((time) => {
+      const row = wide.get(time);
+      return [time, ...masses.map((mass) => row[mass] ?? "")];
+    });
+    state.summary = {masses, counts, flow, factor, timeUnit};
+
+    renderPreview();
+    $("export-csv").disabled = false;
+    $("export-xls").disabled = false;
+    setStatus("Done");
+    log(`Channels: ${masses.join(", ")}`);
+    log(`Rows: ${state.rows.length}`);
+    log(`Factor: ${factor}`);
+  } catch (err) {
+    setStatus("Error");
+    log(err.message || String(err));
+  }
+}
+
+function inferStarts(files) {
+  const starts = new Map();
+  files.filter((file) => /\.isi$/i.test(file.name)).forEach((file) => {
+    const start = parseStartSeconds(file.name) ?? parseStartSeconds(filePath(file)) ?? parseStartSeconds(dirPath(file));
+    if (Number.isFinite(start)) starts.set(dirPath(file), start);
+  });
+  files.forEach((file) => {
+    const dir = dirPath(file);
+    if (!starts.has(dir)) {
+      const start = parseStartSeconds(dir);
+      if (Number.isFinite(start)) starts.set(dir, start);
+    }
+  });
+  return starts;
+}
+
+function parseStartSeconds(text) {
+  const m = String(text || "").match(/0?(\d{2})-(\d{2})-(\d{4})(?:\s+(\d{2})'(\d{2})'(\d{2}))?/);
+  if (!m) return null;
+  const [, mm, dd, yyyy, hh = "0", mi = "0", ss = "0"] = m;
+  return Date.UTC(Number(yyyy), Number(mm) - 1, Number(dd), Number(hh), Number(mi), Number(ss)) / 1000;
+}
+
+function dirPath(file) {
+  const full = filePath(file);
+  const idx = full.lastIndexOf("/");
+  return idx >= 0 ? full.slice(0, idx) : "";
+}
+
+function parsePlotExport(text) {
+  const lines = String(text || "").split(/\r\n|\n|\r/).filter((line) => line.trim());
+  const headerIndex = lines.findIndex((line) => {
+    const parts = line.split("\t").map((x) => x.trim().toLowerCase());
+    return parts[0] === "curve" && parts[1] === "x" && parts[2] === "y";
+  });
+  if (headerIndex < 0) return [];
+  const rows = [];
+  lines.slice(headerIndex + 1).forEach((line) => {
+    const parts = line.split("\t").map((x) => x.trim());
+    if (parts.length < 3 || parts[1] === "" || parts[2] === "") return;
+    const x = Number(parts[1]);
+    const y = Number(parts[2]);
+    if (Number.isFinite(x) && Number.isFinite(y)) rows.push([x, y]);
+  });
+  return rows;
+}
+
+function fallbackPartOffsets(items) {
+  const byPart = new Map();
+  items.forEach((item) => {
+    if (!byPart.has(item.part)) byPart.set(item.part, []);
+    byPart.get(item.part).push(item.points.map((point) => point[0]));
+  });
+  const result = new Map();
+  let offset = 0;
+  [...byPart.keys()].sort((a, b) => a - b).forEach((part, idx, parts) => {
+    const series = byPart.get(part).find((xs) => xs.length) || [0];
+    const first = series[0];
+    const last = series[series.length - 1];
+    const step = medianStep(series);
+    result.set(part, offset);
+    result.set(`${part}:firstX`, first);
+    offset += (last - first) + (idx < parts.length - 1 ? step : 0);
+  });
+  return result;
+}
+
+function medianStep(xs) {
+  const diffs = [];
+  for (let i = 1; i < xs.length; i += 1) {
+    const d = xs[i] - xs[i - 1];
+    if (Number.isFinite(d) && d > 0) diffs.push(d);
+  }
+  if (!diffs.length) return 0;
+  diffs.sort((a, b) => a - b);
+  return diffs[Math.floor(diffs.length / 2)];
+}
+
+function renderPreview() {
+  $("metric-channels").textContent = Math.max(0, state.headers.length - 1);
+  $("metric-rows").textContent = state.rows.length;
+  const duration = state.rows.length ? state.rows[state.rows.length - 1][0] - state.rows[0][0] : 0;
+  $("metric-duration").textContent = `${round(duration, 2)} ${state.summary.timeUnit}`;
+
+  const table = $("preview-table");
+  const previewRows = state.rows.slice(0, 25);
+  table.innerHTML = "";
+  const thead = document.createElement("thead");
+  const headRow = document.createElement("tr");
+  state.headers.forEach((header) => {
+    const th = document.createElement("th");
+    th.textContent = header;
+    headRow.appendChild(th);
+  });
+  thead.appendChild(headRow);
+  table.appendChild(thead);
+  const tbody = document.createElement("tbody");
+  previewRows.forEach((row) => {
+    const tr = document.createElement("tr");
+    row.forEach((value) => {
+      const td = document.createElement("td");
+      td.textContent = value === "" ? "" : formatNumber(value);
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+}
+
+function exportCsv() {
+  if (!state.rows.length) return;
+  const csv = [state.headers, ...state.rows].map((row) => row.map(csvCell).join(",")).join("\n");
+  downloadBlob(csv, "MS_merged_nmolmin.csv", "text/csv;charset=utf-8");
+}
+
+function exportXls() {
+  if (!state.rows.length) return;
+  const xml = buildExcelXml();
+  downloadBlob(xml, "MS_merged_nmolmin.xls", "application/vnd.ms-excel;charset=utf-8");
+}
+
+function buildExcelXml() {
+  const rows = [state.headers, ...state.rows];
+  const dataRows = rows.map((row, rowIndex) => {
+    const cells = row.map((value) => {
+      const isNumber = typeof value === "number" && Number.isFinite(value);
+      const type = isNumber ? "Number" : "String";
+      const text = isNumber ? String(value) : escapeXml(value);
+      return `<Cell${rowIndex === 0 ? ' ss:StyleID="Header"' : ""}><Data ss:Type="${type}">${text}</Data></Cell>`;
+    }).join("");
+    return `<Row>${cells}</Row>`;
+  }).join("");
+  return `<?xml version="1.0"?>
+<?mso-application progid="Excel.Sheet"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
+ xmlns:o="urn:schemas-microsoft-com:office:office"
+ xmlns:x="urn:schemas-microsoft-com:office:excel"
+ xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+ <Styles>
+  <Style ss:ID="Header">
+   <Font ss:Bold="1" ss:Color="#FFFFFF"/>
+   <Interior ss:Color="#1F4E78" ss:Pattern="Solid"/>
+  </Style>
+ </Styles>
+ <Worksheet ss:Name="Merged_nmol_min">
+  <Table>${dataRows}</Table>
+ </Worksheet>
+</Workbook>`;
+}
+
+function csvCell(value) {
+  if (value === null || value === undefined) return "";
+  const text = String(value);
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function downloadBlob(content, filename, type) {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function readNumber(id, fallback) {
+  const n = Number($(id).value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function round(value, digits) {
+  const f = 10 ** digits;
+  return Math.round(value * f) / f;
+}
+
+function formatNumber(value) {
+  if (typeof value !== "number") return value;
+  if (Math.abs(value) >= 1000 || Math.abs(value) < 0.001 && value !== 0) return value.toExponential(4);
+  return String(round(value, 6));
+}
+
+function escapeXml(value) {
+  return String(value ?? "").replace(/[<>&'"]/g, (ch) => ({
+    "<": "&lt;",
+    ">": "&gt;",
+    "&": "&amp;",
+    "'": "&apos;",
+    '"': "&quot;"
+  }[ch]));
+}
+
+function setStatus(text) {
+  $("top-status").textContent = text;
+}
+
+function log(text) {
+  const box = $("log");
+  if (text === "") {
+    box.textContent = "";
+    return;
+  }
+  const line = document.createElement("div");
+  line.textContent = text;
+  box.appendChild(line);
+  box.scrollTop = box.scrollHeight;
+}
+
+function clearAll() {
+  state.files = [];
+  state.headers = [];
+  state.rows = [];
+  state.summary = null;
+  state.timeConvertFile = null;
+  state.cycleFiles = [];
+  $("folder-input").value = "";
+  $("file-input").value = "";
+  $("time-file-input").value = "";
+  $("cycle-folder-input").value = "";
+  $("cycle-file-input").value = "";
+  $("export-csv").disabled = true;
+  $("export-xls").disabled = true;
+  $("convert-time-csv").disabled = true;
+  $("merge-cycle-csv").disabled = true;
+  $("process-btn").disabled = true;
+  $("file-note").textContent = "0 files";
+  $("time-file-note").textContent = "No file";
+  $("cycle-note").textContent = "0 files";
+  $("time-output-name").value = "time_converted.csv";
+  $("cycle-time-column").value = "Time (s)";
+  $("cycle-output-name").value = "cycle_merged.csv";
+  $("metric-files").textContent = "0";
+  $("metric-channels").textContent = "0";
+  $("metric-rows").textContent = "0";
+  $("metric-duration").textContent = "0";
+  $("preview-table").innerHTML = "<thead><tr><th>time</th></tr></thead><tbody><tr><td class='muted'>No data</td></tr></tbody>";
+  log("");
+  setStatus("Ready");
+}
+</script>
+</body>
+</html>

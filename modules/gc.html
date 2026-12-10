@@ -1,0 +1,1427 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GC 色谱图分析</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<style>
+:root {
+  --bg: #eef2f6;
+  --panel: #ffffff;
+  --line: #d8e0ea;
+  --text: #17202a;
+  --muted: #667085;
+  --accent: #2767a3;
+  --accent-2: #6b8e77;
+  --danger: #b83b3b;
+  --shadow: 0 1px 4px rgba(17, 24, 39, .07);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: Arial, Helvetica, sans-serif;
+}
+header {
+  min-height: 56px;
+  background: #1f2d3d;
+  color: #fff;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  padding: 10px 18px;
+}
+h1 { margin: 0; font-size: 18px; line-height: 1.2; }
+header p { margin: 2px 0 0; font-size: 12px; color: rgba(255,255,255,.68); }
+main { max-width: 1280px; margin: 0 auto; padding: 14px; }
+.toolbar, .panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+.toolbar { padding: 12px; margin-bottom: 12px; }
+.layout {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.side { display: grid; gap: 12px; }
+.panel { padding: 12px; }
+.panel h2, .panel h3 {
+  margin: 0 0 10px;
+  font-size: 14px;
+  line-height: 1.2;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+label { display: block; font-size: 12px; font-weight: 700; color: #344054; margin: 0 0 4px; }
+input, select, textarea {
+  width: 100%;
+  min-height: 34px;
+  border: 1px solid #c7d0dd;
+  border-radius: 5px;
+  background: #fff;
+  color: var(--text);
+  font: 13px Arial, Helvetica, sans-serif;
+  padding: 7px 8px;
+}
+textarea { min-height: 88px; resize: vertical; line-height: 1.45; }
+input[type="checkbox"] { width: auto; min-height: auto; margin-right: 6px; }
+input[type="range"] { padding: 0; }
+input[type="color"] { padding: 2px; height: 34px; }
+button, .file-btn {
+  border: 1px solid transparent;
+  border-radius: 5px;
+  min-height: 34px;
+  padding: 7px 12px;
+  font: 700 13px Arial, Helvetica, sans-serif;
+  cursor: pointer;
+  background: #edf3f8;
+  color: #203040;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+button.primary, .file-btn.primary { background: var(--accent); color: #fff; }
+button.good { background: var(--accent-2); color: #fff; }
+button.danger { background: var(--danger); color: #fff; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+.file-btn input { display: none; }
+.hint { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.status { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.file-list, .mini-list { display: grid; gap: 6px; }
+.file-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 7px;
+  align-items: center;
+  font-size: 12px;
+  padding: 6px;
+  border: 1px solid #e3e8ef;
+  border-radius: 6px;
+  background: #fbfcfe;
+}
+.file-item span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rename-row, .compound-row, .bar-color-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.compound-row { grid-template-columns: 1.1fr .8fr .8fr .9fr .8fr auto; }
+.bar-color-row { grid-template-columns: .8fr 44px .8fr 44px; }
+.compound-head {
+  display: grid;
+  grid-template-columns: 1.1fr .8fr .8fr .9fr .8fr 32px;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 700;
+  margin-bottom: 5px;
+}
+.plot-wrap { min-height: 500px; }
+#gc-plot { min-height: 520px; }
+#bar-plot { min-height: 420px; }
+.table-wrap { overflow: auto; max-width: 100%; }
+table { border-collapse: collapse; width: 100%; background: white; font-size: 13px; }
+th {
+  border-top: 2px solid #111;
+  border-bottom: 1px solid #111;
+  padding: 7px 9px;
+  text-align: center;
+  font-weight: 700;
+}
+td { padding: 7px 9px; text-align: center; border: 0; white-space: nowrap; }
+tbody tr:last-child td { border-bottom: 2px solid #111; }
+.table-title { margin: 14px 0 6px; font-weight: 700; font-size: 13px; }
+.tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+.tab {
+  border-color: #cbd5e1;
+  background: #fff;
+}
+.tab.active {
+  background: #1f2d3d;
+  color: #fff;
+  border-color: #1f2d3d;
+}
+.section { display: none; }
+.section.active { display: block; }
+.empty {
+  color: var(--muted);
+  font-size: 12px;
+  padding: 14px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 6px;
+  background: #f8fafc;
+}
+@media (max-width: 980px) {
+  .layout { grid-template-columns: 1fr; }
+  .grid.three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 620px) {
+  main { padding: 10px; }
+  header { align-items: flex-start; flex-direction: column; }
+  .grid, .grid.three, .rename-row, .compound-row, .compound-head, .bar-color-row {
+    grid-template-columns: 1fr;
+  }
+}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>GC 色谱图分析</h1>
+    <p>多文件上传、峰识别、组分匹配、积分表、Area (%) 对比与出版图导出</p>
+  </div>
+  <div class="hint" id="lib-status">正在加载绘图库...</div>
+</header>
+
+<main>
+  <section class="toolbar">
+    <div class="row">
+      <label class="file-btn primary">上传 CSV/TXT
+        <input id="file-input" type="file" accept=".csv,.txt" multiple>
+      </label>
+      <button id="clear-btn" class="danger">清空谱图</button>
+      <button id="export-svg" class="good">导出谱图 SVG</button>
+      <button id="export-png" class="good">导出谱图 PNG</button>
+      <button id="export-report">导出峰表 CSV</button>
+      <button id="export-config">导出组分配置</button>
+      <label class="file-btn">导入组分配置
+        <input id="config-input" type="file" accept=".csv,.json">
+      </label>
+    </div>
+    <div id="upload-status" class="status">尚未上传数据。支持 UTF-16、UTF-8、制表符、逗号或分号分隔的两列 GC 数据。</div>
+  </section>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="analysis">谱图分析</button>
+    <button class="tab" data-tab="bar">Area (%) 对比</button>
+  </div>
+
+  <section id="analysis" class="section active">
+    <div class="layout">
+      <aside class="side">
+        <div class="panel">
+          <h2>文件选择</h2>
+          <div id="file-list" class="file-list"><div class="empty">上传后可在这里选择参与绘图的文件。</div></div>
+        </div>
+
+        <div class="panel">
+          <h2>显示设置</h2>
+          <div class="grid">
+            <div>
+              <label>布局</label>
+              <select id="layout-mode">
+                <option value="stack">上下叠放</option>
+                <option value="independent">各自独立</option>
+                <option value="overlay">叠加同一图</option>
+              </select>
+            </div>
+            <div>
+              <label>子图高度 px</label>
+              <input id="subplot-height" type="number" min="160" max="900" step="20" value="280">
+            </div>
+            <div>
+              <label>子图间距 px</label>
+              <input id="subplot-gap" type="number" min="0" max="80" step="2" value="0">
+            </div>
+            <div>
+              <label>X 标题距离 px</label>
+              <input id="x-title-gap" type="number" min="0" max="50" step="1" value="8">
+            </div>
+            <div>
+              <label>起始时间 min</label>
+              <input id="crop-min" type="number" step="0.1" value="2">
+            </div>
+            <div>
+              <label>结束时间 min</label>
+              <input id="crop-max" type="number" step="0.1" value="12">
+            </div>
+            <div>
+              <label>峰检测灵敏度</label>
+              <input id="sensitivity" type="range" min="0" max="100" step="5" value="40">
+            </div>
+            <div>
+              <label>Y 轴标签</label>
+              <input id="ylabel" placeholder="留空自动识别">
+            </div>
+            <div>
+              <label>标注上移 px</label>
+              <input id="annot-yshift" type="number" step="1" value="8">
+            </div>
+            <div>
+              <label>标注角度</label>
+              <select id="annot-angle">
+                <option value="0">水平</option>
+                <option value="-30">微斜</option>
+                <option value="-45">中斜</option>
+                <option value="-90">垂直</option>
+              </select>
+            </div>
+          </div>
+          <div class="mini-list" style="margin-top:10px">
+            <label><input id="opt-log" type="checkbox">Log Y 轴</label>
+            <label><input id="opt-baseline" type="checkbox">显示 baseline</label>
+            <label><input id="opt-only-matched" type="checkbox" checked>仅显示对照表组分</label>
+            <label><input id="opt-show-comp" type="checkbox" checked>标注化合物名称</label>
+            <label><input id="opt-show-area" type="checkbox" checked>标注积分面积</label>
+            <label><input id="opt-show-rt" type="checkbox">标注保留时间</label>
+          </div>
+          <h3 style="margin-top:14px">出版格式</h3>
+          <div class="grid three">
+            <div>
+              <label>Axis Title</label>
+              <input id="style-axis-title" type="number" min="8" max="40" step="1" value="22">
+            </div>
+            <div>
+              <label>Tick</label>
+              <input id="style-tick" type="number" min="8" max="30" step="1" value="15">
+            </div>
+            <div>
+              <label>Legend</label>
+              <input id="style-legend" type="number" min="8" max="30" step="1" value="15">
+            </div>
+            <div>
+              <label>Annotation</label>
+              <input id="style-annotation" type="number" min="8" max="30" step="1" value="15">
+            </div>
+            <div>
+              <label>Border Width</label>
+              <input id="style-border" type="number" min="0.5" max="6" step="0.5" value="2">
+            </div>
+            <div>
+              <label>Curve Width</label>
+              <input id="style-curve" type="number" min="0.5" max="8" step="0.5" value="2">
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>批量重命名</h2>
+          <textarea id="rename-paste" placeholder="从 Excel 复制一列名称粘贴到这里，每行对应一个文件"></textarea>
+          <div id="rename-list" style="margin-top:10px"></div>
+        </div>
+      </aside>
+
+      <section class="side">
+        <div class="panel">
+          <h2>组分配置与匹配列表</h2>
+          <div class="compound-head">
+            <span>组分</span><span>RT</span><span>容差</span><span>检测器</span><span>颜色</span><span></span>
+          </div>
+          <div id="compound-list"></div>
+          <div class="row" style="margin-top:8px">
+            <button id="add-compound" class="primary">添加组分</button>
+            <span class="hint">输入 CO2、C2H4 会自动显示为 CO₂、C₂H₄。</span>
+          </div>
+        </div>
+
+        <div class="panel plot-wrap">
+          <div id="gc-plot"></div>
+        </div>
+
+        <div class="panel">
+          <h2>Peak Table</h2>
+          <div id="peak-tables" class="table-wrap"><div class="empty">上传并选择文件后会生成积分表。</div></div>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <section id="bar" class="section">
+    <div class="layout">
+      <aside class="side">
+        <div class="panel">
+          <h2>对比文件</h2>
+          <div id="bar-file-list" class="file-list"><div class="empty">上传后可选择样品。</div></div>
+        </div>
+        <div class="panel">
+          <h2>柱状图设置</h2>
+          <div class="grid">
+            <div>
+              <label>颜色方式</label>
+              <select id="bar-color-mode">
+                <option value="by_compound">按组分</option>
+                <option value="by_system">按体系 Battery/Bottle</option>
+              </select>
+            </div>
+            <div>
+              <label>图表宽度 px</label>
+              <input id="bar-width" type="number" min="360" max="1400" step="20" value="720">
+            </div>
+          </div>
+          <label style="margin-top:10px">过滤组分</label>
+          <select id="bar-compound-filter" multiple size="7"></select>
+          <h3 style="margin-top:12px">组分颜色</h3>
+          <div class="bar-color-row">
+            <span>C₂H₄</span><input id="picker-c2h4" type="color" value="#EFD483">
+            <span>C₂H₆</span><input id="picker-c2h6" type="color" value="#BCD994">
+          </div>
+          <div class="bar-color-row">
+            <span>CO</span><input id="picker-co" type="color" value="#A1B6E5">
+            <span>CH₄</span><input id="picker-ch4" type="color" value="#B9B3E3">
+          </div>
+          <div class="bar-color-row">
+            <span>CO₂</span><input id="picker-co2" type="color" value="#af7ac5">
+            <span>H₂</span><input id="picker-h2" type="color" value="#17becf">
+          </div>
+          <h3 style="margin-top:12px">体系颜色</h3>
+          <div class="bar-color-row">
+            <span>Battery</span><input id="color-battery" type="color" value="#BCD994">
+            <span>Bottle</span><input id="color-bottle" type="color" value="#A1B6E5">
+          </div>
+          <div class="bar-color-row">
+            <span>Other</span><input id="color-other" type="color" value="#7f7f7f">
+            <span></span><span></span>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <button id="export-bar-svg" class="good">导出柱状图 SVG</button>
+            <button id="export-bar-png" class="good">导出柱状图 PNG</button>
+          </div>
+        </div>
+      </aside>
+      <section class="side">
+        <div class="panel plot-wrap">
+          <div id="bar-plot"></div>
+        </div>
+      </section>
+    </div>
+  </section>
+</main>
+
+<script>
+const COLORS = ['#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b', '#e377c2', '#7f7f7f', '#bcbd22', '#17becf'];
+const DEFAULT_COMPOUNDS = [
+  {Compound:'CO₂', RT:3.40, Tol:0.10, Detector:'FID', Color:'#af7ac5'},
+  {Compound:'C₂H₄', RT:4.21, Tol:0.10, Detector:'FID', Color:'#EFD483'},
+  {Compound:'C₂H₆', RT:4.87, Tol:0.10, Detector:'FID', Color:'#BCD994'},
+  {Compound:'CO', RT:9.35, Tol:0.15, Detector:'FID', Color:'#A1B6E5'},
+  {Compound:'CH₄', RT:9.80, Tol:0.15, Detector:'FID', Color:'#B9B3E3'},
+  {Compound:'H₂', RT:7.75, Tol:0.15, Detector:'TCD', Color:'#17becf'},
+  {Compound:'CO', RT:7.52, Tol:0.15, Detector:'TCD', Color:'#A1B6E5'}
+];
+
+const state = {
+  files: new Map(),
+  selected: new Set(),
+  barSelected: new Set(),
+  compounds: DEFAULT_COMPOUNDS.map(x => ({...x})),
+  rename: new Map(),
+  lastPeakTables: [],
+  annotationOverrides: new Map(),
+  lastAnnotationKeys: []
+};
+
+const $ = id => document.getElementById(id);
+
+function init() {
+  $('lib-status').textContent = window.Plotly ? '绘图库已就绪' : '绘图库加载失败，请联网后刷新';
+  bindEvents();
+  renderCompoundEditor();
+  syncCompoundFilter();
+  renderAll();
+}
+
+function bindEvents() {
+  $('file-input').addEventListener('change', e => loadFiles(e.target.files));
+  $('config-input').addEventListener('change', e => loadConfigFile(e.target.files[0]));
+  $('clear-btn').addEventListener('click', clearAll);
+  $('add-compound').addEventListener('click', () => {
+    state.compounds.push({Compound:'新组分', RT:5.0, Tol:0.15, Detector:'全部', Color:'#7f7f7f'});
+    renderCompoundEditor();
+    syncCompoundFilter();
+    renderAll();
+  });
+  $('rename-paste').addEventListener('input', applyBulkRename);
+  $('export-svg').addEventListener('click', () => exportPlot('gc-plot', 'GC_Chromatogram', 'svg', 1));
+  $('export-png').addEventListener('click', () => exportPlot('gc-plot', 'GC_Chromatogram_HiRes', 'png', 5));
+  $('export-bar-svg').addEventListener('click', () => exportPlot('bar-plot', 'AreaPct_BarChart', 'svg', 1));
+  $('export-bar-png').addEventListener('click', () => exportPlot('bar-plot', 'AreaPct_BarChart_HiRes', 'png', 5));
+  $('export-report').addEventListener('click', exportReportCsv);
+  $('export-config').addEventListener('click', exportConfigCsv);
+  document.querySelectorAll('.tab').forEach(btn => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+  const rerenderIds = [
+    'layout-mode','subplot-height','subplot-gap','x-title-gap','crop-min','crop-max','sensitivity','ylabel','annot-yshift','annot-angle',
+    'style-axis-title','style-tick','style-legend','style-annotation','style-border','style-curve',
+    'opt-log','opt-baseline','opt-only-matched','opt-show-comp','opt-show-area','opt-show-rt',
+    'bar-color-mode','bar-width','bar-compound-filter','picker-c2h4','picker-c2h6','picker-co','picker-ch4',
+    'picker-co2','picker-h2','color-battery','color-bottle','color-other'
+  ];
+  rerenderIds.forEach(id => $(id).addEventListener('input', renderAll));
+  rerenderIds.forEach(id => $(id).addEventListener('change', renderAll));
+}
+
+function switchTab(tabId) {
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
+  document.querySelectorAll('.section').forEach(s => s.classList.toggle('active', s.id === tabId));
+  setTimeout(renderAll, 40);
+}
+
+async function loadFiles(fileList) {
+  const files = Array.from(fileList || []);
+  if (!files.length) return;
+  const messages = [];
+  state.annotationOverrides.clear();
+  for (const file of files) {
+    try {
+      const buffer = await file.arrayBuffer();
+      const text = decodeBuffer(buffer);
+      const parsed = parseGcText(text);
+      if (!parsed || parsed.time.length < 2) {
+        messages.push(`解析失败：${file.name}`);
+        continue;
+      }
+      const {det, unit} = guessUnit(file.name);
+      state.files.set(file.name, {name:file.name, time:parsed.time, signal:parsed.signal, det, unit});
+      state.selected.add(file.name);
+      state.barSelected.add(file.name);
+      if (!state.rename.has(file.name)) state.rename.set(file.name, cleanLegendName(file.name));
+      messages.push(`已载入：${file.name}（${det}，${parsed.time.length} 行）`);
+    } catch (err) {
+      messages.push(`读取失败：${file.name} - ${err.message}`);
+    }
+  }
+  $('upload-status').innerHTML = messages.map(escapeHtml).join('<br>');
+  renderFileLists();
+  renderRenameEditor();
+  renderAll();
+}
+
+function decodeBuffer(buffer) {
+  const bytes = new Uint8Array(buffer);
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(buffer);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(buffer);
+  let zeros = 0;
+  for (let i = 1; i < Math.min(bytes.length, 4000); i += 2) if (bytes[i] === 0) zeros++;
+  if (zeros > Math.min(bytes.length, 4000) / 6) return new TextDecoder('utf-16le').decode(buffer);
+  for (const enc of ['utf-8', 'gb18030', 'windows-1252']) {
+    try {
+      const text = new TextDecoder(enc).decode(buffer);
+      if (text && text.replace(/\u0000/g, '').trim()) return text;
+    } catch (e) {}
+  }
+  return new TextDecoder().decode(buffer);
+}
+
+function parseGcText(text) {
+  const clean = text.replace(/^\uFEFF/, '').replace(/\u0000/g, '');
+  const lines = clean.split(/\r\n|\n|\r/).map(s => s.trim()).filter(Boolean);
+  const seps = ['\t', ',', ';'];
+  let best = null;
+  for (const sep of seps) {
+    const time = [];
+    const signal = [];
+    for (const line of lines) {
+      const parts = line.split(sep).map(x => x.trim());
+      if (parts.length < 2) continue;
+      const a = Number(parts[0]);
+      const b = Number(parts[1]);
+      if (Number.isFinite(a) && Number.isFinite(b)) {
+        time.push(a);
+        signal.push(b);
+      }
+    }
+    if (!best || time.length > best.time.length) best = {time, signal};
+  }
+  return best;
+}
+
+function guessUnit(fname) {
+  const up = fname.toUpperCase();
+  if (up.includes('TCD')) return {det:'TCD', unit:'µV'};
+  return {det:'FID', unit:'pA'};
+}
+
+function cleanLegendName(fname) {
+  const base = fname.replace(/\.[^.]+$/, '');
+  const ignore = new Set(['FID','TCD','BACK','FRONT','SIGNAL','CSV']);
+  const parts = base.split('-').filter(p => {
+    const up = p.toUpperCase();
+    return p && !/^\d+$/.test(p) && !ignore.has(up);
+  });
+  return parts.length ? parts.join('-') : base;
+}
+
+function displayName(fname) {
+  return normalizeDisplayText(state.rename.get(fname) || cleanLegendName(fname)).trim();
+}
+
+function renderFileLists() {
+  const names = Array.from(state.files.keys());
+  const render = (target, setName) => {
+    if (!names.length) {
+      $(target).innerHTML = '<div class="empty">上传后可选择文件。</div>';
+      return;
+    }
+    $(target).innerHTML = names.map(name => {
+      const checked = state[setName].has(name) ? 'checked' : '';
+      const d = state.files.get(name);
+      return `<label class="file-item"><input type="checkbox" data-file="${escapeAttr(name)}" data-set="${setName}" ${checked}><span title="${escapeAttr(name)}">${escapeHtml(displayName(name))} · ${d.det}</span></label>`;
+    }).join('');
+    $(target).querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.addEventListener('change', e => {
+        const set = state[e.target.dataset.set];
+        if (e.target.checked) set.add(e.target.dataset.file); else set.delete(e.target.dataset.file);
+        renderAll();
+      });
+    });
+  };
+  render('file-list', 'selected');
+  render('bar-file-list', 'barSelected');
+}
+
+function applyBulkRename() {
+  const names = Array.from(state.files.keys());
+  const pasted = $('rename-paste').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  names.forEach((fname, idx) => {
+    if (pasted[idx]) state.rename.set(fname, pasted[idx]);
+  });
+  renderRenameEditor();
+  renderFileLists();
+  renderAll();
+}
+
+function renderRenameEditor() {
+  const names = Array.from(state.files.keys());
+  if (!names.length) {
+    $('rename-list').innerHTML = '<div class="empty">上传后可逐条改显示名。</div>';
+    return;
+  }
+  $('rename-list').innerHTML = names.map(name => `
+    <div class="rename-row">
+      <input value="${escapeAttr(name)}" disabled title="${escapeAttr(name)}">
+      <input data-rename="${escapeAttr(name)}" value="${escapeAttr(displayName(name))}">
+    </div>
+  `).join('');
+  $('rename-list').querySelectorAll('[data-rename]').forEach(inp => {
+    inp.addEventListener('input', e => {
+      state.rename.set(e.target.dataset.rename, e.target.value);
+      renderFileLists();
+      renderAll();
+    });
+  });
+}
+
+function normalizeCompoundText(text) {
+  const sub = {'0':'₀','1':'₁','2':'₂','3':'₃','4':'₄','5':'₅','6':'₆','7':'₇','8':'₈','9':'₉'};
+  return String(text || '').replace(/([A-Za-z\)\]])([0-9]+)/g, (_, a, nums) => a + nums.split('').map(n => sub[n]).join(''));
+}
+
+function normalizeDisplayText(text) {
+  return normalizeCompoundText(String(text || '').replace(/<sub>(.*?)<\/sub>/gi, '$1'));
+}
+
+function plainCompound(text) {
+  const map = {'₀':'0','₁':'1','₂':'2','₃':'3','₄':'4','₅':'5','₆':'6','₇':'7','₈':'8','₉':'9'};
+  return String(text || '').replace(/[₀₁₂₃₄₅₆₇₈₉]/g, m => map[m]).toUpperCase().trim();
+}
+
+function compoundToHtml(text) {
+  const map = {'₀':'0','₁':'1','₂':'2','₃':'3','₄':'4','₅':'5','₆':'6','₇':'7','₈':'8','₉':'9'};
+  let out = '', inSub = false;
+  for (const ch of String(text || '')) {
+    if (map[ch]) {
+      if (!inSub) { out += '<sub>'; inSub = true; }
+      out += map[ch];
+    } else {
+      if (inSub) { out += '</sub>'; inSub = false; }
+      out += escapeHtml(ch);
+    }
+  }
+  if (inSub) out += '</sub>';
+  return out;
+}
+
+function renderCompoundEditor() {
+  $('compound-list').innerHTML = state.compounds.map((r, i) => `
+    <div class="compound-row" data-row="${i}">
+      <input data-key="Compound" value="${escapeAttr(r.Compound)}">
+      <input data-key="RT" type="number" step="0.01" value="${escapeAttr(r.RT)}">
+      <input data-key="Tol" type="number" step="0.01" value="${escapeAttr(r.Tol)}">
+      <select data-key="Detector">
+        ${['全部','FID','TCD'].map(v => `<option value="${v}" ${String(r.Detector).toUpperCase()===v.toUpperCase()?'selected':''}>${v}</option>`).join('')}
+      </select>
+      <input data-key="Color" type="color" value="${validColor(r.Color, '#7f7f7f')}">
+      <button data-delete="${i}" class="danger" title="删除">×</button>
+    </div>
+  `).join('');
+  $('compound-list').querySelectorAll('[data-key]').forEach(input => {
+    input.addEventListener('input', updateCompoundFromInput);
+    input.addEventListener('change', updateCompoundFromInput);
+  });
+  $('compound-list').querySelectorAll('[data-delete]').forEach(btn => {
+    btn.addEventListener('click', e => {
+      state.compounds.splice(Number(e.target.dataset.delete), 1);
+      renderCompoundEditor();
+      syncCompoundFilter();
+      renderAll();
+    });
+  });
+}
+
+function updateCompoundFromInput(e) {
+  const row = Number(e.target.closest('.compound-row').dataset.row);
+  const key = e.target.dataset.key;
+  let val = e.target.value;
+  if (key === 'Compound') val = normalizeCompoundText(val);
+  if (key === 'RT' || key === 'Tol') val = Number(val);
+  state.compounds[row][key] = val;
+  if (key === 'Compound') e.target.value = val;
+  syncCompoundFilter();
+  renderAll();
+}
+
+function syncCompoundFilter() {
+  const select = $('bar-compound-filter');
+  const selected = new Set(Array.from(select.selectedOptions || []).map(o => o.value));
+  const comps = [];
+  state.compounds.forEach(r => {
+    const c = normalizeCompoundText(r.Compound || '').trim();
+    if (c && !comps.includes(c)) comps.push(c);
+  });
+  select.innerHTML = comps.map(c => `<option value="${escapeAttr(c)}" ${selected.has(c)?'selected':''}>${escapeHtml(c)}</option>`).join('');
+}
+
+function options() {
+  let cMin = Number($('crop-min').value);
+  let cMax = Number($('crop-max').value);
+  if (!Number.isFinite(cMin)) cMin = 0;
+  if (!Number.isFinite(cMax)) cMax = 999;
+  if (cMin >= cMax) { cMin = 0; cMax = 999; }
+  return {
+    layout: $('layout-mode').value,
+    height: Number($('subplot-height').value) || 280,
+    subplotGap: Number.isFinite(Number($('subplot-gap').value)) ? Number($('subplot-gap').value) : 14,
+    xTitleGap: Number($('x-title-gap').value) || 8,
+    cMin, cMax,
+    sensitivity: Number($('sensitivity').value) || 40,
+    ylabel: $('ylabel').value.trim(),
+    yshift: Number($('annot-yshift').value) || 8,
+    angle: Number($('annot-angle').value) || 0,
+    log: $('opt-log').checked,
+    baseline: $('opt-baseline').checked,
+    onlyMatched: $('opt-only-matched').checked,
+    showComp: $('opt-show-comp').checked,
+    showArea: $('opt-show-area').checked,
+    showRt: $('opt-show-rt').checked
+  };
+}
+
+function plotStyle() {
+  return {
+    axisTitle: Number($('style-axis-title')?.value) || 22,
+    tick: Number($('style-tick')?.value) || 15,
+    legend: Number($('style-legend')?.value) || 15,
+    annotation: Number($('style-annotation')?.value) || 15,
+    border: Number($('style-border')?.value) || 2,
+    curve: Number($('style-curve')?.value) || 2
+  };
+}
+
+function rollingBaseline(y, windowSize = 200) {
+  const half = Math.floor(windowSize / 2);
+  const out = new Array(y.length);
+  for (let i = 0; i < y.length; i++) {
+    let min = Infinity;
+    const a = Math.max(0, i - half);
+    const b = Math.min(y.length - 1, i + half);
+    for (let j = a; j <= b; j++) if (y[j] < min) min = y[j];
+    out[i] = min;
+  }
+  return out;
+}
+
+function computePeaks(t, y, sensitivity) {
+  const baseline = rollingBaseline(y, 200);
+  const yc = y.map((v, i) => Math.max(v - baseline[i], 0));
+  const ymax = finiteMax(yc);
+  if (!Number.isFinite(ymax) || ymax <= 0) return {peaks: [], baseline, yc};
+  const heightFrac = Math.max(0.002, 0.30 - sensitivity * 0.003);
+  const promFrac = Math.max(0.001, 0.02 - sensitivity * 0.0002);
+  const minHeight = ymax * heightFrac;
+  const minProm = ymax * promFrac;
+  const distance = Math.max(5, Math.floor(t.length * 0.005));
+  const candidates = [];
+  for (let i = 1; i < yc.length - 1; i++) {
+    if (yc[i] > yc[i - 1] && yc[i] >= yc[i + 1] && yc[i] >= minHeight) {
+      const left = localMin(yc, Math.max(0, i - distance * 8), i);
+      const right = localMin(yc, i, Math.min(yc.length - 1, i + distance * 8));
+      const prom = yc[i] - Math.max(left, right);
+      if (prom >= minProm) candidates.push({i, h: yc[i]});
+    }
+  }
+  candidates.sort((a, b) => b.h - a.h);
+  const accepted = [];
+  candidates.forEach(c => {
+    if (!accepted.some(p => Math.abs(p - c.i) < distance)) accepted.push(c.i);
+  });
+  accepted.sort((a, b) => a - b);
+  return {peaks: accepted, baseline, yc};
+}
+
+function finiteMax(values) {
+  let max = -Infinity;
+  for (const value of values) {
+    if (Number.isFinite(value) && value > max) max = value;
+  }
+  return max;
+}
+
+function localMin(arr, a, b) {
+  let m = Infinity;
+  for (let i = a; i <= b; i++) if (arr[i] < m) m = arr[i];
+  return m;
+}
+
+function peakBounds(yc, pk) {
+  const threshold = yc[pk] * 0.01;
+  let left = pk, right = pk;
+  while (left > 0 && yc[left] > threshold) left--;
+  while (right < yc.length - 1 && yc[right] > threshold) right++;
+  return {left, right};
+}
+
+function trapezoid(y, x, left, right) {
+  let area = 0;
+  for (let i = left; i < right; i++) area += (x[i + 1] - x[i]) * (y[i] + y[i + 1]) / 2;
+  return area;
+}
+
+function matchCompound(pkTime, detector) {
+  const det = String(detector || '').toUpperCase();
+  const candidates = [];
+  state.compounds.forEach(r => {
+    const refDet = String(r.Detector || '全部').trim().toUpperCase();
+    if (!['全部', 'ALL', ''].includes(refDet) && refDet !== det) return;
+    const rt = Number(r.RT);
+    const tol = Number(r.Tol || 0.15);
+    if (!Number.isFinite(rt)) return;
+    const diff = Math.abs(pkTime - rt);
+    if (diff <= tol) candidates.push({diff, compound: normalizeCompoundText(r.Compound || '')});
+  });
+  candidates.sort((a, b) => a.diff - b.diff);
+  return candidates[0]?.compound || '';
+}
+
+function buildPeakTable(t, y, peaks, baseline, yc, unit, detector, onlyMatched) {
+  const rows = [];
+  const areas = [];
+  peaks.forEach(pk => {
+    const compound = matchCompound(t[pk], detector);
+    if (onlyMatched && !compound) return;
+    const {left, right} = peakBounds(yc, pk);
+    if (right <= left) return;
+    const area = trapezoid(yc, t, left, right) * 60;
+    const width = t[right] - t[left];
+    areas.push(area);
+    rows.push({
+      'Peak #': rows.length + 1,
+      'Compound': compound || '-',
+      'Ret. Time (min)': t[pk].toFixed(3),
+      'Width (min)': width.toFixed(4),
+      [`Area (${unit}·s)`]: area.toFixed(3),
+      'Area (%)': null,
+      _area: area
+    });
+  });
+  const total = areas.reduce((a, b) => a + b, 0) || 1;
+  rows.forEach(r => { r['Area (%)'] = (r._area / total * 100).toFixed(2); delete r._area; });
+  return rows;
+}
+
+function analyzeFile(name, opts) {
+  const d = state.files.get(name);
+  if (!d) return null;
+  const t = [], y = [];
+  for (let i = 0; i < d.time.length; i++) {
+    if (d.time[i] >= opts.cMin && d.time[i] <= opts.cMax) {
+      t.push(d.time[i]);
+      y.push(d.signal[i]);
+    }
+  }
+  if (t.length < 2) return null;
+  const peakData = computePeaks(t, y, opts.sensitivity);
+  const table = buildPeakTable(t, y, peakData.peaks, peakData.baseline, peakData.yc, d.unit, d.det, opts.onlyMatched);
+  return {...d, t, y, ...peakData, table};
+}
+
+function renderGcPlot() {
+  if (!window.Plotly) return;
+  const opts = options();
+  const style = plotStyle();
+  const files = Array.from(state.selected).filter(f => state.files.has(f));
+  const traces = [];
+  const annotations = [];
+  const shapes = [];
+  const rowAnnotations = new Map();
+  state.lastAnnotationKeys = [];
+  const layout = {
+    plot_bgcolor: 'white',
+    paper_bgcolor: 'white',
+    font: {family: 'Arial', size: style.tick, color: 'black'},
+    margin: {l: 86, r: 56, t: 24, b: 46},
+    hovermode: 'closest',
+    showlegend: true
+  };
+  state.lastPeakTables = [];
+  if (!files.length) {
+    Plotly.react('gc-plot', [], {...layout, height: 520, xaxis: axisStyle('<b>Time (min)</b>'), yaxis: axisStyle('<b>Signal</b>'), shapes: closedFrameShapes(0, 1)}, {displaylogo:false, responsive:true});
+    $('peak-tables').innerHTML = '<div class="empty">上传并选择文件后会生成积分表。</div>';
+    return;
+  }
+  const n = files.length;
+  const overlay = opts.layout === 'overlay';
+  const joinedStack = opts.layout === 'stack';
+  const gapPx = joinedStack ? 0 : opts.subplotGap;
+  const h = overlay ? Math.max(420, opts.height + 160) : opts.height * n + gapPx * Math.max(0, n - 1) + 70;
+  layout.height = h;
+  if (!overlay) {
+    const plotArea = Math.max(1, h - layout.margin.t - layout.margin.b);
+    const gap = joinedStack ? 0 : Math.max(0.006, gapPx / plotArea);
+    const domainH = (1 - gap * (n - 1)) / n;
+    const rowDomains = [];
+    files.forEach((fname, idx) => {
+      const axisNum = idx + 1;
+      const y0 = 1 - (idx + 1) * domainH - idx * gap;
+      const y1 = y0 + domainH;
+      rowDomains.push([y0, y1]);
+      const suffix = axisNum === 1 ? '' : axisNum;
+      const showBottomLabels = idx === n - 1 || opts.layout === 'independent';
+      layout[`xaxis${suffix}`] = axisStyle(
+        showBottomLabels ? '<b>Time (min)</b>' : '',
+        [opts.cMin, opts.cMax],
+        [0, 1],
+        false,
+        {anchor: 'y' + suffix, showticklabels: showBottomLabels, ticks: 'inside', ticklen: 6, title: {text: showBottomLabels ? '<b>Time (min)</b>' : '', standoff: 4, font: {size: style.axisTitle, family: 'Arial', color: 'black'}}}
+      );
+      layout[`yaxis${suffix}`] = axisStyle(
+        `<b>${opts.ylabel || 'Signal (' + state.files.get(fname).unit + ')'}</b>`,
+        null,
+        [y0, y1],
+        opts.log,
+        {anchor: 'x' + suffix}
+      );
+      const legendKey = axisNum === 1 ? 'legend' : `legend${axisNum}`;
+      layout[legendKey] = {
+        x: .985,
+        y: y1 - .006,
+        xanchor: 'right',
+        yanchor: 'top',
+        bgcolor: 'rgba(255,255,255,0)',
+        borderwidth: 0,
+        font: {family: 'Arial', size: style.legend, color: 'black'},
+        tracegroupgap: 0,
+        itemwidth: 30
+      };
+      if (!joinedStack) shapes.push(...closedFrameShapes(y0, y1));
+    });
+    if (joinedStack) shapes.push(...joinedFrameShapes(rowDomains));
+  } else {
+    layout.xaxis = axisStyle('<b>Time (min)</b>', [opts.cMin, opts.cMax], null, false, {title: {text: '<b>Time (min)</b>', standoff: 4, font: {size: style.axisTitle, family: 'Arial', color: 'black'}}});
+    layout.yaxis = axisStyle(`<b>${opts.ylabel || 'Signal'}</b>`, null, null, opts.log);
+    layout.legend = {x:.99, y:.99, xanchor:'right', yanchor:'top', bgcolor:'rgba(255,255,255,.75)', borderwidth:0, font: {family: 'Arial', size: style.legend, color: 'black'}};
+    shapes.push(...closedFrameShapes(0, 1));
+  }
+
+  files.forEach((fname, idx) => {
+    const d = analyzeFile(fname, opts);
+    if (!d) return;
+    const axisNum = overlay ? '' : (idx + 1 === 1 ? '' : idx + 1);
+    const color = COLORS[idx % COLORS.length];
+    traces.push({
+      x: d.t,
+      y: d.y,
+      type: 'scatter',
+      mode: 'lines',
+      name: displayName(fname),
+      line: {width: style.curve, color},
+      opacity: .92,
+      xaxis: 'x' + axisNum,
+      yaxis: 'y' + axisNum,
+      legend: overlay ? 'legend' : (idx === 0 ? 'legend' : `legend${idx + 1}`)
+    });
+    if (opts.baseline) {
+      traces.push({
+        x: d.t,
+        y: d.baseline,
+        type: 'scatter',
+        mode: 'lines',
+        name: displayName(fname) + ' baseline',
+        line: {width: Math.max(.75, style.curve * .65), color, dash:'dot'},
+        opacity: .55,
+        xaxis: 'x' + axisNum,
+        yaxis: 'y' + axisNum,
+        legend: overlay ? 'legend' : (idx === 0 ? 'legend' : `legend${idx + 1}`),
+        showlegend: false
+      });
+    }
+    d.peaks.forEach(pk => {
+      const matched = matchCompound(d.t[pk], d.det);
+      if (opts.onlyMatched && !matched) return;
+      const {left, right} = peakBounds(d.yc, pk);
+      const area = trapezoid(d.yc, d.t, left, right) * 60;
+      const lines = [];
+      if (opts.showComp && matched) lines.push(`<b>${compoundToHtml(matched)}</b>`);
+      if (opts.showArea) lines.push(`<span style="font-size:${Math.max(10, style.annotation - 4)}px">${formatArea(area)}</span>`);
+      if (opts.showRt) lines.push(`<span style="font-size:${Math.max(10, style.annotation - 4)}px;color:#555">${d.t[pk].toFixed(2)} min</span>`);
+      if (!lines.length) return;
+      const annotationKey = makeAnnotationKey(fname, axisNum || 'overlay', matched || 'Peak', d.det, d.t[pk]);
+      const annotationOffset = {xshift: 0, yshift: opts.yshift};
+      const savedPosition = state.annotationOverrides.get(annotationKey) || {};
+      state.lastAnnotationKeys.push(annotationKey);
+      annotations.push({
+        x: d.t[pk],
+        y: d.y[pk],
+        xref: 'x' + axisNum,
+        yref: 'y' + axisNum,
+        text: lines.join('<br>'),
+        showarrow: false,
+        xshift: annotationOffset.xshift,
+        yshift: annotationOffset.yshift,
+        textangle: opts.angle,
+        font: {family: 'Arial', size: style.annotation, color},
+        bgcolor: 'rgba(255,255,255,0)',
+        borderwidth: 0,
+        xanchor: 'center',
+        yanchor: opts.angle === 0 ? 'bottom' : 'middle',
+        ...savedPosition
+      });
+    });
+    if (d.table.length) state.lastPeakTables.push({name: displayName(fname), detector: d.det, rows: d.table});
+  });
+  layout.annotations = annotations;
+  layout.shapes = shapes;
+  Plotly.react('gc-plot', traces, layout, plotConfig()).then(bindAnnotationDragMemory);
+  renderPeakTables();
+}
+
+function closedFrameShapes(y0, y1) {
+  const style = plotStyle();
+  const line = {color: 'black', width: style.border};
+  return [{
+    type: 'rect',
+    xref: 'paper',
+    yref: 'paper',
+    x0: 0,
+    x1: 1,
+    y0,
+    y1,
+    line,
+    fillcolor: 'rgba(0,0,0,0)',
+    layer: 'above'
+  }];
+}
+
+function joinedFrameShapes(domains) {
+  const style = plotStyle();
+  const line = {color: 'black', width: style.border};
+  const shapes = [{
+    type: 'rect',
+    xref: 'paper',
+    yref: 'paper',
+    x0: 0,
+    x1: 1,
+    y0: 0,
+    y1: 1,
+    line,
+    fillcolor: 'rgba(0,0,0,0)',
+    layer: 'above'
+  }];
+  domains.slice(0, -1).forEach(([y0]) => {
+    shapes.push({type: 'line', xref: 'paper', yref: 'paper', x0: 0, x1: 1, y0, y1: y0, line, layer: 'above'});
+  });
+  return shapes;
+}
+
+function makeAnnotationKey(fileName, rowKey, compound, detector, x) {
+  return [fileName, rowKey, compound, detector, Number(x).toFixed(3)].join('|');
+}
+
+function staggerAnnotationShift(rowAnnotations, rowKey, x, baseShift, xSpan) {
+  return {xshift: 0, yshift: baseShift};
+}
+
+function plotConfig() {
+  return {
+    displaylogo: false,
+    responsive: true,
+    modeBarButtonsToRemove: ['toImage'],
+    edits: {
+      annotationPosition: true,
+      annotationText: true
+    }
+  };
+}
+
+function bindAnnotationDragMemory() {
+  const plot = $('gc-plot');
+  if (!plot || plot._gcAnnotationMemoryBound) return;
+  plot._gcAnnotationMemoryBound = true;
+  plot.on('plotly_relayout', evt => {
+    if (!evt) return;
+    Object.entries(evt).forEach(([path, value]) => {
+      const match = path.match(/^annotations\[(\d+)\]\.(x|y|ax|ay|xshift|yshift)$/);
+      if (!match) return;
+      const idx = Number(match[1]);
+      const prop = match[2];
+      const key = state.lastAnnotationKeys[idx];
+      if (!key) return;
+      const saved = state.annotationOverrides.get(key) || {};
+      saved[prop] = value;
+      state.annotationOverrides.set(key, saved);
+    });
+  });
+}
+
+function axisStyle(title, range = null, domain = null, log = false, extra = {}) {
+  const style = plotStyle();
+  const axis = {
+    title: {text: title, standoff: 4, font: {size: style.axisTitle, family: 'Arial', color: 'black'}},
+    showline: false,
+    linewidth: style.border,
+    linecolor: 'black',
+    mirror: false,
+    ticks: 'inside',
+    ticklabelstandoff: 5,
+    tickwidth: style.border,
+    tickcolor: 'black',
+    ticklen: 6,
+    showgrid: false,
+    zeroline: false,
+    tickfont: {size: style.tick, family: 'Arial', color: 'black'}
+  };
+  if (range) axis.range = range;
+  if (domain) axis.domain = domain;
+  if (log) axis.type = 'log';
+  return {...axis, ...extra};
+}
+
+function formatArea(area) {
+  return Math.abs(area % 1) < 0.0001 ? String(Math.round(area)) : area.toFixed(1);
+}
+
+function renderPeakTables() {
+  if (!state.lastPeakTables.length) {
+    $('peak-tables').innerHTML = '<div class="empty">没有匹配到可显示的峰。可以提高灵敏度或关闭“仅显示对照表组分”。</div>';
+    return;
+  }
+  $('peak-tables').innerHTML = state.lastPeakTables.map(group => `
+    <div class="table-title">${escapeHtml(group.name)} (${escapeHtml(group.detector)} 通道)</div>
+    ${rowsToTable(group.rows)}
+  `).join('');
+}
+
+function rowsToTable(rows) {
+  if (!rows.length) return '<div class="empty">无数据</div>';
+  const cols = Object.keys(rows[0]);
+  return `<table><thead><tr>${cols.map(c => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead><tbody>${
+    rows.map(r => `<tr>${cols.map(c => `<td>${escapeHtml(r[c])}</td>`).join('')}</tr>`).join('')
+  }</tbody></table>`;
+}
+
+function renderBarPlot() {
+  if (!window.Plotly) return;
+  const opts = options();
+  const style = plotStyle();
+  const files = Array.from(state.barSelected).filter(f => state.files.has(f));
+  const selectedComps = Array.from($('bar-compound-filter').selectedOptions).map(o => o.value);
+  const compoundOrder = [];
+  const perFile = [];
+  files.forEach(fname => {
+    const d = analyzeFile(fname, opts);
+    if (!d || !d.table.length) return;
+    const compArea = {};
+    d.table.forEach(row => {
+      const comp = row.Compound;
+      if (!comp || comp === '-') return;
+      if (selectedComps.length && !selectedComps.includes(comp)) return;
+      compArea[comp] = Number(row['Area (%)']);
+      if (!compoundOrder.includes(comp)) compoundOrder.push(comp);
+    });
+    perFile.push({fname, label: displayName(fname), compArea});
+  });
+  if (!perFile.length || !compoundOrder.length) {
+    Plotly.react('bar-plot', [], emptyBarLayout(), {displaylogo:false, responsive:true});
+    return;
+  }
+  const mode = $('bar-color-mode').value;
+  const traces = buildGradientBarTraces(perFile, compoundOrder, mode);
+  const maxY = Math.max(0, ...perFile.flatMap(fd => compoundOrder.map(comp => fd.compArea[comp] || 0)));
+  const layout = {
+    barmode: 'group',
+    bargap: .28,
+    bargroupgap: .04,
+    width: Number($('bar-width').value) || 720,
+    height: 440,
+    plot_bgcolor: 'white',
+    paper_bgcolor: 'white',
+    font: {family:'Arial', size:style.tick, color:'black'},
+    margin: {l:80, r:40, t:30, b:70},
+    legend: {x:.99, y:.99, xanchor:'right', yanchor:'top', bgcolor:'rgba(255,255,255,.75)', borderwidth:0, font:{family:'Arial', size:style.legend, color:'black'}},
+    yaxis: axisStyle('<b>Area (%)</b>', [0, Math.max(1, maxY * 1.12)]),
+    xaxis: axisStyle(''),
+    shapes: closedFrameShapes(0, 1),
+    hovermode: 'closest'
+  };
+  Plotly.react('bar-plot', traces, layout, {displaylogo:false, responsive:true, modeBarButtonsToRemove:['toImage']});
+}
+
+function buildGradientBarTraces(perFile, compoundOrder, mode) {
+  const steps = 96;
+  const traces = [];
+  compoundOrder.forEach((comp, compIdx) => {
+    const values = perFile.map(fd => fd.compArea[comp] || 0);
+    for (let step = 0; step < steps; step++) {
+      const frac = step / Math.max(1, steps - 1);
+      const topToBottom = frac;
+      const colors = perFile.map(fd => {
+        const base = mode === 'by_system' ? systemColor(fd.fname) : compoundColor(comp, compIdx);
+        return interpColor(lighten(base, .78), base, topToBottom);
+      });
+      const customdata = values.map(v => [v]);
+      traces.push({
+        type: 'bar',
+        name: compoundToHtml(comp),
+        x: perFile.map(fd => fd.label),
+        y: values.map(v => v / steps * 1.12),
+        base: values.map(v => v * step / steps),
+        offsetgroup: String(compIdx),
+        legendgroup: compoundToHtml(comp),
+        showlegend: mode === 'by_compound' && step === steps - 1,
+        marker: {color: colors, line: {width: 0}},
+        opacity: 1,
+        customdata,
+        hoverinfo: step === steps - 1 ? 'all' : 'skip',
+        hovertemplate: step === steps - 1
+          ? '%{x}<br>' + compoundToHtml(comp) + ': %{customdata[0]:.2f}%<extra></extra>'
+          : undefined
+      });
+    }
+  });
+  if (mode === 'by_system') {
+    const categories = [];
+    perFile.forEach(fd => {
+      const category = detectSystemCategory(fd.fname);
+      if (!categories.includes(category)) categories.push(category);
+    });
+    categories.forEach(category => {
+      const label = category === 'battery' ? 'Battery' : category === 'bottle' ? 'Bottle' : 'Other';
+      const color = category === 'battery' ? $('color-battery').value : category === 'bottle' ? $('color-bottle').value : $('color-other').value;
+      traces.push({
+        type: 'bar',
+        name: label,
+        x: [null],
+        y: [null],
+        marker: {color},
+        showlegend: true,
+        hoverinfo: 'skip'
+      });
+    });
+  }
+  return traces;
+}
+
+function emptyBarLayout() {
+  const style = plotStyle();
+  return {
+    height: 440,
+    plot_bgcolor:'white',
+    paper_bgcolor:'white',
+    font:{family:'Arial', size:style.tick, color:'black'},
+    margin:{l:80,r:40,t:30,b:70},
+    xaxis: axisStyle(''),
+    yaxis: axisStyle('<b>Area (%)</b>', [0, 1]),
+    shapes: closedFrameShapes(0, 1),
+    annotations: [{text:'暂无可对比数据', x:.5, y:.5, xref:'paper', yref:'paper', showarrow:false, font:{size:14, color:'#667085'}}]
+  };
+}
+
+function compoundColor(comp, index) {
+  const pickers = {
+    C2H4: $('picker-c2h4').value,
+    C2H6: $('picker-c2h6').value,
+    CO: $('picker-co').value,
+    CH4: $('picker-ch4').value,
+    CO2: $('picker-co2').value,
+    H2: $('picker-h2').value
+  };
+  const plain = plainCompound(comp);
+  if (pickers[plain]) return pickers[plain];
+  const row = state.compounds.find(r => normalizeCompoundText(r.Compound) === comp && validColor(r.Color));
+  return row ? row.Color : COLORS[index % COLORS.length];
+}
+
+function hexToRgb(hex) {
+  const clean = String(hex || '').replace('#', '');
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return [127, 127, 127];
+  return [0, 2, 4].map(i => parseInt(clean.slice(i, i + 2), 16));
+}
+
+function rgbToHex([r, g, b]) {
+  return '#' + [r, g, b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+}
+
+function interpColor(c1, c2, t) {
+  const a = hexToRgb(c1);
+  const b = hexToRgb(c2);
+  return rgbToHex(a.map((v, i) => v + (b[i] - v) * t));
+}
+
+function lighten(hex, factor = .72) {
+  const rgb = hexToRgb(hex);
+  return rgbToHex(rgb.map(v => v + (255 - v) * factor));
+}
+
+function systemColor(fname) {
+  const category = detectSystemCategory(fname);
+  if (category === 'battery') return $('color-battery').value;
+  if (category === 'bottle') return $('color-bottle').value;
+  return $('color-other').value;
+}
+
+function detectSystemCategory(fname) {
+  const fl = fname.toLowerCase();
+  if (fl.includes('battery')) return 'battery';
+  if (fl.includes('bottle')) return 'bottle';
+  return 'other';
+}
+
+function renderAll() {
+  renderGcPlot();
+  renderBarPlot();
+}
+
+function clearAll() {
+  state.files.clear();
+  state.selected.clear();
+  state.barSelected.clear();
+  state.rename.clear();
+  state.lastPeakTables = [];
+  state.annotationOverrides.clear();
+  state.lastAnnotationKeys = [];
+  $('file-input').value = '';
+  $('upload-status').textContent = '已清空所有谱图。';
+  $('rename-paste').value = '';
+  renderFileLists();
+  renderRenameEditor();
+  renderAll();
+}
+
+function exportPlot(id, filename, format, scale) {
+  if (!window.Plotly) return alert('绘图库尚未加载完成。');
+  const gd = $(id);
+  const full = gd._fullLayout || {};
+  const width = full.width || (id === 'bar-plot' ? Number($('bar-width').value) || 720 : 900);
+  const height = full.height || (id === 'bar-plot' ? 440 : 640);
+  Plotly.downloadImage(gd, {format, filename, width, height, scale});
+}
+
+function exportReportCsv() {
+  renderGcPlot();
+  const rows = [['File','Detector','Peak #','Compound','Ret. Time (min)','Width (min)','Area','Area (%)']];
+  state.lastPeakTables.forEach(group => {
+    group.rows.forEach(r => {
+      const areaKey = Object.keys(r).find(k => k.startsWith('Area ('));
+      rows.push([group.name, group.detector, r['Peak #'], r.Compound, r['Ret. Time (min)'], r['Width (min)'], r[areaKey], r['Area (%)']]);
+    });
+  });
+  downloadText('GC_Combined_Peak_Report.csv', csvString(rows));
+}
+
+function exportConfigCsv() {
+  const rows = [['Compound','RT','Tol','Detector','Color']];
+  state.compounds.forEach(r => rows.push([r.Compound, r.RT, r.Tol, r.Detector, r.Color]));
+  downloadText('GC_Compound_Config.csv', csvString(rows));
+}
+
+async function loadConfigFile(file) {
+  if (!file) return;
+  const text = await file.text();
+  try {
+    if (file.name.toLowerCase().endsWith('.json')) {
+      const data = JSON.parse(text);
+      if (Array.isArray(data)) state.compounds = data;
+    } else {
+      const lines = text.split(/\r?\n/).filter(Boolean);
+      const header = lines.shift().split(',').map(x => x.trim());
+      state.compounds = lines.map(line => {
+        const parts = parseCsvLine(line);
+        const row = {};
+        header.forEach((h, i) => row[h] = parts[i]);
+        row.RT = Number(row.RT);
+        row.Tol = Number(row.Tol);
+        return row;
+      }).filter(r => r.Compound);
+    }
+    renderCompoundEditor();
+    syncCompoundFilter();
+    renderAll();
+  } catch (err) {
+    alert('配置导入失败：' + err.message);
+  }
+}
+
+function parseCsvLine(line) {
+  const out = [];
+  let cur = '', quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; continue; }
+    if (ch === '"') { quoted = !quoted; continue; }
+    if (ch === ',' && !quoted) { out.push(cur); cur = ''; continue; }
+    cur += ch;
+  }
+  out.push(cur);
+  return out;
+}
+
+function csvString(rows) {
+  return rows.map(row => row.map(v => {
+    const s = String(v ?? '');
+    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }).join(',')).join('\n');
+}
+
+function downloadText(filename, text) {
+  const blob = new Blob(['\uFEFF' + text], {type:'text/csv;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function validColor(color, fallback = null) {
+  return /^#[0-9a-fA-F]{6}$/.test(String(color || '')) ? color : fallback;
+}
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+}
+
+function escapeAttr(value) {
+  return escapeHtml(value).replace(/`/g, '&#96;');
+}
+
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>

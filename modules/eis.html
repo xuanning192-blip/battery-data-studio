@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EIS 数据分析</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<style>
+:root {
+  --bg: #eef2f6;
+  --panel: #fff;
+  --line: #d8e0ea;
+  --text: #17202a;
+  --muted: #667085;
+  --accent: #2767a3;
+  --green: #5f8a6b;
+  --red: #c54848;
+  --gold: #b8842b;
+  --shadow: 0 1px 4px rgba(17, 24, 39, .07);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: Arial, Helvetica, sans-serif; }
+header {
+  min-height: 56px; background: #1f2d3d; color: white; display: flex;
+  justify-content: space-between; align-items: center; gap: 18px; padding: 10px 18px;
+}
+h1 { margin: 0; font-size: 18px; line-height: 1.2; }
+header p { margin: 2px 0 0; font-size: 12px; color: rgba(255,255,255,.68); }
+main { max-width: 1360px; margin: 0 auto; padding: 14px; }
+.toolbar, .panel {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow);
+}
+.toolbar { padding: 12px; margin-bottom: 12px; }
+.layout { display: grid; grid-template-columns: 350px minmax(0, 1fr); gap: 12px; align-items: start; }
+.side { display: grid; gap: 12px; position: sticky; top: 10px; max-height: calc(100vh - 20px); overflow: auto; padding-right: 3px; }
+.panel { padding: 12px; }
+.plot-panel { overflow-x: auto; }
+.panel h2, .panel h3 { margin: 0 0 10px; font-size: 14px; line-height: 1.2; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+label { display: block; font-size: 12px; font-weight: 700; color: #344054; margin: 0 0 4px; }
+input, select, textarea {
+  width: 100%; min-height: 34px; border: 1px solid #c7d0dd; border-radius: 5px;
+  background: #fff; color: var(--text); font: 13px Arial, Helvetica, sans-serif; padding: 7px 8px;
+}
+input[type="checkbox"], input[type="radio"] { width: auto; min-height: auto; margin: 0; }
+input[type="color"] { height: 32px; min-height: 32px; padding: 2px; }
+button, .file-btn {
+  border: 1px solid transparent; border-radius: 5px; min-height: 34px; padding: 7px 12px;
+  font: 700 13px Arial, Helvetica, sans-serif; cursor: pointer; background: #edf3f8; color: #203040;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+}
+button.primary, .file-btn.primary { background: var(--accent); color: white; }
+button.good { background: var(--green); color: white; }
+button.warn { background: var(--gold); color: white; }
+button.danger { background: var(--red); color: white; }
+button.small { min-height: 26px; padding: 3px 8px; font-size: 12px; }
+.file-btn input { display: none; }
+.hint, .status { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.status { margin-top: 8px; }
+.drop-zone {
+  border: 2px dashed #aeb9c8; border-radius: 8px; padding: 18px; text-align: center;
+  background: #fbfcfe; transition: border-color .15s, background .15s;
+}
+.drop-zone.drag { border-color: var(--accent); background: #eef6ff; }
+.drop-zone strong { color: var(--accent); }
+.data-list {
+  display: grid; gap: 6px; max-height: 340px; overflow: auto; border: 1px solid #d7dee8;
+  border-radius: 6px; background: #fbfcfe; padding: 6px;
+}
+.data-row {
+  display: grid; grid-template-columns: auto auto 28px minmax(0, 1fr) auto; gap: 7px; align-items: center;
+  min-height: 34px; padding: 4px 6px; border-radius: 5px; font-size: 12px;
+}
+.data-row:hover { background: #eef4fb; }
+.data-row input[type="text"] { min-height: 28px; padding: 4px 6px; font-size: 12px; }
+.data-row .color { width: 24px; height: 24px; min-height: 24px; padding: 1px; border-radius: 4px; }
+.empty {
+  color: var(--muted); font-size: 12px; padding: 14px; border: 1px dashed #cbd5e1;
+  border-radius: 6px; background: #f8fafc;
+}
+.plot { min-height: 660px; min-width: 620px; }
+.summary-wrap { overflow-x: auto; margin-top: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 12px; background: white; }
+th, td { padding: 7px 8px; text-align: center; white-space: nowrap; }
+thead th { border-top: 2px solid #000; border-bottom: 1px solid #000; font-weight: 700; }
+tbody tr:last-child td { border-bottom: 2px solid #000; }
+tbody tr:hover td { background: #f5f8ff; }
+.swatch {
+  display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px;
+  border: 1px solid rgba(0,0,0,.25); vertical-align: middle;
+}
+@media (max-width: 980px) {
+  .layout { grid-template-columns: 1fr; }
+  .side { position: static; max-height: none; overflow: visible; padding-right: 0; }
+  .plot { min-width: 0; }
+}
+@media (max-width: 640px) {
+  main { padding: 10px; }
+  header { align-items: flex-start; flex-direction: column; }
+  .grid, .grid.three { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>EIS 数据分析</h1>
+    <p>Nyquist 图、批量上传、单次选择、内向刻度与出版格式导出</p>
+  </div>
+  <div class="hint" id="lib-status">正在加载绘图库...</div>
+</header>
+
+<main>
+  <section class="toolbar">
+    <div class="row">
+      <label class="file-btn primary">上传 EIS 文件
+        <input id="file-input" type="file" accept=".txt,.csv,.dat" multiple>
+      </label>
+      <label class="file-btn">上传文件夹
+        <input id="folder-input" type="file" accept=".txt,.csv,.dat" multiple webkitdirectory directory>
+      </label>
+      <button id="clear-files" class="danger">清空</button>
+      <button id="demo-labels">按 1-12 重命名</button>
+      <span class="hint" id="upload-status">未加载数据。</span>
+    </div>
+  </section>
+
+  <div class="layout">
+    <aside class="side">
+      <div class="panel">
+        <h2>数据</h2>
+        <div id="drop-zone" class="drop-zone">
+          <strong>拖入 txt / csv / dat</strong>
+          <div class="hint">支持一次选择多份文件或整个文件夹</div>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button id="select-all" class="small">全选</button>
+          <button id="select-none" class="small">全不选</button>
+          <button id="show-solo" class="small warn">只看选中</button>
+        </div>
+        <div id="data-list" class="data-list" style="margin-top:10px">
+          <div class="empty">上传后显示 12 次数据。</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>图形</h2>
+        <div class="grid">
+          <div>
+            <label>图宽 px</label>
+            <input id="plot-width" type="number" min="420" max="2400" step="20" value="700">
+          </div>
+          <div>
+            <label>图高 px</label>
+            <input id="plot-height" type="number" min="360" max="1800" step="20" value="500">
+          </div>
+          <div>
+            <label>曲线宽度</label>
+            <input id="curve-width" type="number" min="0.5" max="8" step="0.5" value="2.5">
+          </div>
+          <div>
+            <label>点大小</label>
+            <input id="marker-size" type="number" min="0" max="16" step="1" value="5">
+          </div>
+          <div>
+            <label>曲线模式</label>
+            <select id="trace-mode">
+              <option value="lines+markers">线 + 点</option>
+              <option value="lines">仅线</option>
+              <option value="markers">仅点</option>
+            </select>
+          </div>
+          <div>
+            <label>图例位置</label>
+            <select id="legend-pos">
+              <option value="inside">图内左上</option>
+              <option value="right">图外右侧</option>
+              <option value="top">图上方</option>
+              <option value="none">隐藏</option>
+            </select>
+          </div>
+          <div>
+            <label>小图</label>
+            <select id="show-inset">
+              <option value="yes">显示</option>
+              <option value="no" selected>隐藏</option>
+            </select>
+          </div>
+          <div>
+            <label>坐标比例</label>
+            <select id="aspect-mode">
+              <option value="free">自动铺满</option>
+              <option value="equal">X/Y 同比例</option>
+            </select>
+          </div>
+          <div>
+            <label>起点对齐</label>
+            <select id="align-mode">
+              <option value="none">原始位置</option>
+              <option value="min-start">对齐到最小首点</option>
+              <option value="first-visible">对齐到第一条</option>
+              <option value="custom">对齐到指定值</option>
+            </select>
+          </div>
+          <div>
+            <label>目标 Z' / Ω</label>
+            <input id="align-target" type="number" step="0.1" placeholder="auto">
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>坐标范围</h2>
+        <div class="grid">
+          <div><label>X min</label><input id="x-min" type="number" step="0.1" placeholder="auto"></div>
+          <div><label>X max</label><input id="x-max" type="number" step="0.1" placeholder="auto"></div>
+          <div><label>Y min</label><input id="y-min" type="number" step="0.1" placeholder="auto"></div>
+          <div><label>Y max</label><input id="y-max" type="number" step="0.1" placeholder="auto"></div>
+          <div><label>小图 X max</label><input id="inset-x-max" type="number" step="0.1" placeholder="auto"></div>
+          <div><label>小图 Y max</label><input id="inset-y-max" type="number" step="0.1" placeholder="auto"></div>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button id="auto-range" class="small">自动范围</button>
+          <label class="hint" style="display:flex;align-items:center;gap:6px;margin:0">
+            <input id="drop-negative" type="checkbox">隐藏负的 -Z''
+          </label>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>出版格式</h2>
+        <div class="grid three">
+          <div><label>Axis Title</label><input id="axis-title-size" type="number" value="22"></div>
+          <div><label>Tick</label><input id="tick-size" type="number" value="17"></div>
+          <div><label>Legend</label><input id="legend-size" type="number" value="17"></div>
+          <div><label>Border</label><input id="border-width" type="number" step="0.5" value="2.5"></div>
+          <div><label>Tick Len</label><input id="tick-len" type="number" step="1" value="5"></div>
+          <div><label>导出倍率</label><input id="export-scale" type="number" min="1" max="12" step="1" value="10"></div>
+        </div>
+        <label style="margin-top:10px">Font Weight</label>
+        <select id="font-weight">
+          <option value="bold-labels">Bold labels</option>
+          <option value="regular">Regular</option>
+          <option value="bold-all">Bold all</option>
+        </select>
+      </div>
+    </aside>
+
+    <section class="plot-panel">
+      <div class="panel">
+        <div class="row">
+          <button id="export-svg" class="good">导出 SVG</button>
+          <button id="export-png" class="good">导出 PNG</button>
+          <button id="export-config">导出配置</button>
+          <label class="file-btn">导入配置
+            <input id="config-input" type="file" accept=".json">
+          </label>
+        </div>
+        <div id="plot" class="plot"></div>
+        <div class="summary-wrap">
+          <table id="summary-table">
+            <thead>
+              <tr>
+                <th>Data</th><th>Points</th><th>Freq / Hz</th><th>Rb est. / Ω</th><th>Max -Z'' / Ω</th><th>Last Z' / Ω</th>
+              </tr>
+            </thead>
+            <tbody><tr><td colspan="6" class="hint">暂无数据</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const PALETTE = ['#ff6b6b','#4f7de8','#57a86d','#ff8a1f','#7a7a7a','#8d5fd3','#00a7a7','#d95f8d','#9b7b20','#2f9ed4','#6f8f3a','#c25b35'];
+const state = {datasets: [], solo: null};
+const controls = [
+  'plot-width','plot-height','curve-width','marker-size','trace-mode','legend-pos','show-inset','aspect-mode','align-mode','align-target',
+  'x-min','x-max','y-min','y-max','inset-x-max','inset-y-max','drop-negative',
+  'axis-title-size','tick-size','legend-size','border-width','tick-len','export-scale','font-weight'
+];
+
+function init() {
+  $('lib-status').textContent = window.Plotly ? '绘图库已就绪' : '绘图库加载失败，请联网后刷新';
+  $('file-input').addEventListener('change', event => loadFiles(event.target.files));
+  $('folder-input').addEventListener('change', event => loadFiles(event.target.files));
+  $('clear-files').addEventListener('click', clearFiles);
+  $('select-all').addEventListener('click', () => setAllVisible(true));
+  $('select-none').addEventListener('click', () => setAllVisible(false));
+  $('show-solo').addEventListener('click', showFirstVisibleSolo);
+  $('demo-labels').addEventListener('click', relabelByNumber);
+  $('auto-range').addEventListener('click', clearRanges);
+  $('export-svg').addEventListener('click', () => exportPlot('svg'));
+  $('export-png').addEventListener('click', () => exportPlot('png'));
+  $('export-config').addEventListener('click', exportConfig);
+  $('config-input').addEventListener('change', event => importConfig(event.target.files[0]));
+  controls.forEach(id => $(id).addEventListener('input', render));
+  setupDropZone();
+  render();
+}
+
+function setupDropZone() {
+  const zone = $('drop-zone');
+  ['dragenter','dragover'].forEach(type => zone.addEventListener(type, event => {
+    event.preventDefault();
+    zone.classList.add('drag');
+  }));
+  ['dragleave','drop'].forEach(type => zone.addEventListener(type, event => {
+    event.preventDefault();
+    zone.classList.remove('drag');
+  }));
+  zone.addEventListener('drop', event => loadFiles(event.dataTransfer.files));
+}
+
+async function loadFiles(fileList) {
+  const files = Array.from(fileList || []).filter(file => /\.(txt|csv|dat)$/i.test(file.name));
+  if (!files.length) {
+    $('upload-status').textContent = '没有识别到 EIS 文本文件。';
+    return;
+  }
+  const parsed = [];
+  for (const file of files) {
+    try {
+      const text = await file.text();
+      const dataset = parseEisText(text, file.name);
+      dataset.color = PALETTE[(state.datasets.length + parsed.length) % PALETTE.length];
+      dataset.visible = true;
+      dataset.label = labelFromName(file.name);
+      parsed.push(dataset);
+    } catch (err) {
+      console.warn(err);
+    }
+  }
+  parsed.sort((a, b) => naturalCompare(a.name, b.name));
+  state.datasets = parsed;
+  state.solo = null;
+  $('upload-status').textContent = `已加载 ${parsed.length} 份数据。`;
+  renderDataList();
+  render();
+}
+
+function parseEisText(text, name) {
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  if (lines.length < 2) throw new Error(`${name}: empty file`);
+  const delimiter = detectDelimiter(lines[0]);
+  const headers = splitLine(lines[0], delimiter).map(cleanHeader);
+  const zreIdx = findColumn(headers, [/^z'\s*\(/i, /^zre/i, /real/i, /^z\s*'\s*$/i]);
+  let zimIdx = findColumn(headers, [/^-z''/i, /^-z″/i, /-z/i, /imag/i, /^z''/i, /^z″/i]);
+  const freqIdx = findColumn(headers, [/frequency/i, /^freq/i, /hz/i]);
+  const rows = [];
+  for (const line of lines.slice(1)) {
+    const parts = splitLine(line, delimiter);
+    const zre = Number(parts[zreIdx]);
+    let zim = Number(parts[zimIdx]);
+    const freq = freqIdx >= 0 ? Number(parts[freqIdx]) : NaN;
+    if (!Number.isFinite(zre) || !Number.isFinite(zim)) continue;
+    if (headers[zimIdx] && /^z''|^z″/i.test(headers[zimIdx])) zim = -zim;
+    rows.push({x: zre, y: zim, freq});
+  }
+  if (zreIdx < 0 || zimIdx < 0 || !rows.length) throw new Error(`${name}: missing Z columns`);
+  return {name, label: labelFromName(name), color: '#000', visible: true, rows};
+}
+
+function detectDelimiter(line) {
+  const options = [';', '\t', ','];
+  return options.map(ch => ({ch, count:(line.match(new RegExp(escapeRegExp(ch), 'g')) || []).length}))
+    .sort((a, b) => b.count - a.count)[0].ch;
+}
+
+function splitLine(line, delimiter) {
+  if (delimiter === ',') return parseCsvLine(line);
+  return line.split(delimiter).map(value => value.trim());
+}
+
+function parseCsvLine(line) {
+  const out = [];
+  let cur = '', quote = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; continue; }
+    if (ch === '"') { quote = !quote; continue; }
+    if (ch === ',' && !quote) { out.push(cur.trim()); cur = ''; continue; }
+    cur += ch;
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+function cleanHeader(value) {
+  return String(value || '').trim().replace(/\s+/g, ' ');
+}
+
+function findColumn(headers, patterns) {
+  return headers.findIndex(header => patterns.some(pattern => pattern.test(header)));
+}
+
+function labelFromName(name) {
+  const base = name.replace(/\.[^.]+$/, '');
+  const match = base.match(/(?:^|[-_ ])(\d{1,3})$/);
+  return match ? match[1] : base;
+}
+
+function renderDataList() {
+  if (!state.datasets.length) {
+    $('data-list').innerHTML = '<div class="empty">上传后显示 12 次数据。</div>';
+    return;
+  }
+  $('data-list').innerHTML = state.datasets.map((ds, idx) => `
+    <div class="data-row">
+      <input type="checkbox" ${ds.visible ? 'checked' : ''} data-action="visible" data-idx="${idx}">
+      <input type="radio" name="solo" ${state.solo === idx ? 'checked' : ''} data-action="solo" data-idx="${idx}">
+      <input class="color" type="color" value="${ds.color}" data-action="color" data-idx="${idx}">
+      <input type="text" value="${escapeAttr(ds.label)}" data-action="label" data-idx="${idx}">
+      <button class="small" data-action="only" data-idx="${idx}">单独</button>
+    </div>
+  `).join('');
+  $('data-list').querySelectorAll('[data-action]').forEach(el => {
+    el.addEventListener('input', onDatasetEdit);
+    el.addEventListener('click', onDatasetEdit);
+  });
+}
+
+function onDatasetEdit(event) {
+  const el = event.currentTarget;
+  const idx = Number(el.dataset.idx);
+  const action = el.dataset.action;
+  const ds = state.datasets[idx];
+  if (!ds) return;
+  if (action === 'visible') ds.visible = el.checked;
+  if (action === 'color') ds.color = el.value;
+  if (action === 'label') ds.label = el.value || ds.name;
+  if (action === 'solo') state.solo = el.checked ? idx : null;
+  if (action === 'only') {
+    state.datasets.forEach((item, itemIdx) => { item.visible = itemIdx === idx; });
+    state.solo = idx;
+    renderDataList();
+  }
+  render();
+}
+
+function setAllVisible(visible) {
+  state.datasets.forEach(ds => { ds.visible = visible; });
+  state.solo = null;
+  renderDataList();
+  render();
+}
+
+function showFirstVisibleSolo() {
+  const idx = state.datasets.findIndex(ds => ds.visible);
+  if (idx >= 0) {
+    state.solo = idx;
+    state.datasets.forEach((ds, itemIdx) => { ds.visible = itemIdx === idx; });
+    renderDataList();
+    render();
+  }
+}
+
+function relabelByNumber() {
+  state.datasets.sort((a, b) => naturalCompare(a.name, b.name));
+  state.datasets.forEach((ds, idx) => { ds.label = `${idx + 1}`; ds.color = PALETTE[idx % PALETTE.length]; });
+  state.solo = null;
+  renderDataList();
+  render();
+}
+
+function visibleDatasets() {
+  if (state.solo !== null && state.datasets[state.solo]) return [state.datasets[state.solo]];
+  return state.datasets.filter(ds => ds.visible);
+}
+
+function filteredRows(ds) {
+  const hideNegative = $('drop-negative').checked;
+  return ds.rows.filter(row => !hideNegative || row.y >= 0);
+}
+
+function firstX(ds) {
+  const row = ds.rows.find(item => Number.isFinite(item.x));
+  return row ? row.x : NaN;
+}
+
+function alignmentTarget(datasets) {
+  const mode = $('align-mode').value;
+  const starts = datasets.map(firstX).filter(Number.isFinite);
+  if (!starts.length || mode === 'none') return NaN;
+  const custom = Number($('align-target').value);
+  if (mode === 'custom' && Number.isFinite(custom)) return custom;
+  if (mode === 'min-start') return Math.min(...starts);
+  return starts[0];
+}
+
+function alignedRows(ds, datasets) {
+  const rows = filteredRows(ds);
+  const target = alignmentTarget(datasets);
+  const start = firstX(ds);
+  if (!Number.isFinite(target) || !Number.isFinite(start)) return rows;
+  const dx = target - start;
+  return rows.map(row => ({...row, x: row.x + dx, rawX: row.x, shiftX: dx}));
+}
+
+function isAligned() {
+  return $('align-mode').value !== 'none';
+}
+
+function render() {
+  renderPlot();
+  renderSummary();
+}
+
+function renderPlot() {
+  if (!window.Plotly) return;
+  const datasets = visibleDatasets();
+  const traces = [];
+  const mode = $('trace-mode').value;
+  const width = Number($('curve-width').value) || 2;
+  const markerSize = Number($('marker-size').value) || 0;
+  for (const ds of datasets) {
+    const rows = alignedRows(ds, datasets);
+    traces.push({
+      type: 'scatter',
+      mode,
+      x: rows.map(row => row.x),
+      y: rows.map(row => row.y),
+      text: rows.map(row => Number.isFinite(row.freq) ? `${formatNum(row.freq, 5)} Hz` : ''),
+      name: styleText(ds.label, false),
+      line: {color: ds.color, width},
+      marker: {color: ds.color, size: markerSize, symbol: 'circle', line: {width: .5, color: ds.color}},
+      customdata: rows.map(row => [row.rawX ?? row.x, row.shiftX || 0]),
+      hovertemplate: `${escapeHtml(ds.label)}<br>Z'=%{x:.3f} Ω<br>raw Z'=%{customdata[0]:.3f} Ω<br>shift=%{customdata[1]:.3f} Ω<br>-Z''=%{y:.3f} Ω<br>%{text}<extra></extra>`
+    });
+  }
+
+  const layout = baseLayout();
+  layout.width = Number($('plot-width').value) || 860;
+  layout.height = Number($('plot-height').value) || 660;
+  layout.xaxis = axisStyle(styleText(isAligned() ? "Z' aligned (Ω)" : "Z' (Ω)", true), rangeFromInputs('x'));
+  layout.yaxis = axisStyle(styleText("-Z'' (Ω)", true), rangeFromInputs('y'));
+  if ($('aspect-mode').value === 'equal') {
+    layout.yaxis.scaleanchor = 'x';
+    layout.yaxis.scaleratio = 1;
+  }
+  applyLegend(layout);
+  layout.shapes = closedFrameShapes();
+
+  if ($('show-inset').value === 'yes' && traces.length) addInset(layout, traces, datasets);
+  Plotly.react('plot', traces, layout, plotConfig());
+}
+
+function addInset(layout, traces, datasets) {
+  const insetTraces = [];
+  const xMaxManual = Number($('inset-x-max').value);
+  const yMaxManual = Number($('inset-y-max').value);
+  const allRows = datasets.flatMap(ds => alignedRows(ds, datasets));
+  const xVals = allRows.map(row => row.x).filter(Number.isFinite).sort((a, b) => a - b);
+  const yVals = allRows.map(row => row.y).filter(Number.isFinite).sort((a, b) => a - b);
+  const xMin = Math.max(0, Math.floor((xVals[0] || 0) / 10) * 10);
+  const yMin = Math.min(0, Math.floor((yVals[0] || 0) / 10) * 10);
+  const xMax = Number.isFinite(xMaxManual) && xMaxManual > xMin ? xMaxManual : percentileSorted(xVals, .36);
+  const yMax = Number.isFinite(yMaxManual) && yMaxManual > yMin ? yMaxManual : percentileSorted(yVals, .36);
+  for (const trace of traces) {
+    insetTraces.push({
+      ...trace,
+      xaxis: 'x2',
+      yaxis: 'y2',
+      showlegend: false,
+      marker: {...trace.marker, size: Math.max(3, (Number($('marker-size').value) || 6) - 1)},
+      line: {...trace.line, width: Math.max(1, (Number($('curve-width').value) || 2) - .5)}
+    });
+  }
+  traces.push(...insetTraces);
+  layout.xaxis2 = axisStyle('', [xMin, xMax], [0.69, 0.97], {anchor: 'y2', tickfont: {size: Math.max(10, (Number($('tick-size').value) || 18) - 5), family:'Arial', color:'black'}});
+  layout.yaxis2 = axisStyle('', [yMin, yMax], [0.62, 0.96], {anchor: 'x2', tickfont: {size: Math.max(10, (Number($('tick-size').value) || 18) - 5), family:'Arial', color:'black'}});
+  layout.shapes.push({
+    type: 'rect', xref: 'paper', yref: 'paper', x0: .69, x1: .97, y0: .62, y1: .96,
+    line: {color: 'black', width: Number($('border-width').value) || 2}, fillcolor: 'rgba(255,255,255,0)', layer: 'above'
+  });
+}
+
+function baseLayout() {
+  const tick = Number($('tick-size').value) || 18;
+  return {
+    uirevision: 'eis-workspace',
+    plot_bgcolor: 'white',
+    paper_bgcolor: 'white',
+    font: {family: 'Arial', size: tick, color: 'black'},
+    margin: {l: 78, r: $('legend-pos').value === 'right' ? 170 : 34, t: 34, b: 62},
+    hovermode: 'closest',
+    showlegend: true
+  };
+}
+
+function axisStyle(title, range = null, domain = null, extra = {}) {
+  const border = Number($('border-width').value) || 2;
+  const tick = Number($('tick-size').value) || 18;
+  const axis = {
+    title: {text: title, standoff: 4, font: {size: Number($('axis-title-size').value) || 24, family:'Arial', color:'black'}},
+    tickfont: {size: tick, family:'Arial', color:'black'},
+    showline: false,
+    ticks: 'inside',
+    ticklabelstandoff: 5,
+    tickwidth: border,
+    tickcolor: 'black',
+    ticklen: Number($('tick-len').value) || 7,
+    automargin: true,
+    showgrid: false,
+    zeroline: false,
+    mirror: false
+  };
+  if (range) {
+    axis.range = range;
+    axis.autorange = false;
+  }
+  if (domain) axis.domain = domain;
+  return {...axis, ...extra};
+}
+
+function closedFrameShapes() {
+  const width = Number($('border-width').value) || 2;
+  return [{type:'rect', xref:'paper', yref:'paper', x0:0, x1:1, y0:0, y1:1, line:{color:'black', width}, fillcolor:'rgba(0,0,0,0)', layer:'above'}];
+}
+
+function applyLegend(layout) {
+  const size = Number($('legend-size').value) || 18;
+  const common = {font: {size, family:'Arial', color:'black'}, borderwidth: 0, bgcolor: 'rgba(255,255,255,.55)'};
+  const pos = $('legend-pos').value;
+  if (pos === 'none') {
+    layout.showlegend = false;
+  } else if (pos === 'right') {
+    layout.legend = {...common, x: 1.04, y: 1, xanchor: 'left', yanchor: 'top', orientation: 'v'};
+  } else if (pos === 'top') {
+    layout.legend = {...common, x: 1, y: 1.12, xanchor: 'right', yanchor: 'bottom', orientation: 'h'};
+    layout.margin.t = 78;
+  } else {
+    layout.legend = {...common, x: .03, y: .97, xanchor: 'left', yanchor: 'top', orientation: 'v'};
+  }
+}
+
+function renderSummary() {
+  const tbody = $('summary-table').querySelector('tbody');
+  const datasets = visibleDatasets();
+  if (!datasets.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="hint">暂无数据</td></tr>';
+    return;
+  }
+  tbody.innerHTML = datasets.map(ds => {
+    const rows = filteredRows(ds);
+    const freqs = rows.map(row => row.freq).filter(Number.isFinite);
+    const yVals = rows.map(row => row.y).filter(Number.isFinite);
+    const highFreq = rows.reduce((best, row) => Number.isFinite(row.freq) && (!best || row.freq > best.freq) ? row : best, null);
+    const last = rows[rows.length - 1];
+    return `<tr>
+      <td><span class="swatch" style="background:${ds.color}"></span>${escapeHtml(ds.label)}</td>
+      <td>${rows.length}</td>
+      <td>${freqs.length ? `${formatNum(Math.min(...freqs), 4)} - ${formatNum(Math.max(...freqs), 4)}` : '-'}</td>
+      <td>${highFreq ? formatNum(highFreq.x, 4) : '-'}</td>
+      <td>${yVals.length ? formatNum(Math.max(...yVals), 4) : '-'}</td>
+      <td>${last ? formatNum(last.x, 4) : '-'}</td>
+    </tr>`;
+  }).join('');
+}
+
+function rangeFromInputs(axis) {
+  const min = Number($(`${axis}-min`).value);
+  const max = Number($(`${axis}-max`).value);
+  if (Number.isFinite(min) && Number.isFinite(max) && max > min) return [min, max];
+  return null;
+}
+
+function clearRanges() {
+  ['x-min','x-max','y-min','y-max','inset-x-max','inset-y-max'].forEach(id => { $(id).value = ''; });
+  render();
+}
+
+function exportPlot(format) {
+  if (!window.Plotly) return alert('绘图库尚未加载完成。');
+  const gd = $('plot');
+  const full = gd._fullLayout || {};
+  Plotly.downloadImage(gd, {
+    format,
+    filename: 'EIS_Nyquist',
+    width: full.width || Number($('plot-width').value) || 860,
+    height: full.height || Number($('plot-height').value) || 660,
+    scale: Number($('export-scale').value) || 3
+  });
+}
+
+function exportConfig() {
+  const config = {
+    controls: Object.fromEntries(controls.map(id => [id, $(id).type === 'checkbox' ? $(id).checked : $(id).value])),
+    datasets: state.datasets.map(ds => ({name: ds.name, label: ds.label, color: ds.color, visible: ds.visible})),
+    solo: state.solo
+  };
+  downloadText('EIS_Workspace_Config.json', JSON.stringify(config, null, 2), 'application/json');
+}
+
+async function importConfig(file) {
+  if (!file) return;
+  const config = JSON.parse(await file.text());
+  Object.entries(config.controls || {}).forEach(([id, value]) => {
+    const el = $(id);
+    if (!el) return;
+    if (el.type === 'checkbox') el.checked = !!value; else el.value = value;
+  });
+  (config.datasets || []).forEach(saved => {
+    const ds = state.datasets.find(item => item.name === saved.name);
+    if (!ds) return;
+    ds.label = saved.label || ds.label;
+    ds.color = saved.color || ds.color;
+    ds.visible = saved.visible !== false;
+  });
+  state.solo = Number.isInteger(config.solo) ? config.solo : null;
+  renderDataList();
+  render();
+}
+
+function clearFiles() {
+  state.datasets = [];
+  state.solo = null;
+  $('upload-status').textContent = '已清空。';
+  renderDataList();
+  render();
+}
+
+function plotConfig() {
+  return {displaylogo:false, responsive:true, modeBarButtonsToRemove:['toImage'], edits:{legendPosition:true, legendText:true, axisTitleText:true}};
+}
+
+function styleText(text, boldLabel) {
+  const mode = $('font-weight').value;
+  const escaped = escapeHtml(text);
+  return mode === 'bold-all' || (mode === 'bold-labels' && boldLabel) ? `<b>${escaped}</b>` : escaped;
+}
+
+function percentileSorted(values, p) {
+  if (!values.length) return NaN;
+  const idx = Math.min(values.length - 1, Math.max(0, Math.round((values.length - 1) * p)));
+  return values[idx];
+}
+
+function naturalCompare(a, b) {
+  return String(a).localeCompare(String(b), undefined, {numeric: true, sensitivity: 'base'});
+}
+
+function formatNum(value, digits = 4) {
+  if (!Number.isFinite(value)) return '-';
+  return Number(value.toPrecision(digits)).toString();
+}
+
+function downloadText(filename, text, type = 'text/plain') {
+  const blob = new Blob([text], {type});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+}
+
+function escapeAttr(value) {
+  return escapeHtml(value).replace(/`/g, '&#96;');
+}
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>

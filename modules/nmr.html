@@ -1,0 +1,1233 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aggregation Line Annotator</title>
+<style>
+:root {
+  --bg: #eef2f6;
+  --panel: #ffffff;
+  --line: #d8e0ea;
+  --line-dark: #9aa7b7;
+  --text: #17202a;
+  --muted: #667085;
+  --accent: #2767a3;
+  --green: #6b8e77;
+  --danger: #b83b3b;
+  --soft: #f8fafc;
+  --shadow: 0 1px 4px rgba(17, 24, 39, .07);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: Arial, "Microsoft YaHei", sans-serif;
+}
+header {
+  min-height: 56px;
+  background: #1f2d3d;
+  color: #fff;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  padding: 10px 18px;
+}
+h1 { margin: 0; font-size: 18px; line-height: 1.2; }
+header p { margin: 2px 0 0; font-size: 12px; color: rgba(255,255,255,.68); }
+button, .file-btn {
+  border: 1px solid transparent;
+  border-radius: 5px;
+  min-height: 34px;
+  padding: 7px 12px;
+  background: #edf3f8;
+  color: #203040;
+  font: 700 13px Arial, "Microsoft YaHei", sans-serif;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+button.primary, .file-btn.primary { background: var(--accent); color: #fff; }
+button.good { background: var(--green); color: #fff; }
+button.danger { background: var(--danger); color: #fff; }
+button:disabled { opacity: .48; cursor: not-allowed; }
+.file-btn input { display: none; }
+input, select {
+  width: 100%;
+  min-height: 32px;
+  border: 1px solid #c7d0dd;
+  border-radius: 5px;
+  background: #fff;
+  color: var(--text);
+  font: 12px Arial, "Microsoft YaHei", sans-serif;
+  padding: 6px 7px;
+}
+input[type="checkbox"] { width: auto; min-height: 0; margin: 0; }
+input[type="color"] { height: 32px; padding: 2px; }
+label { display: block; font-size: 11px; font-weight: 700; color: #344054; margin-bottom: 4px; }
+main {
+  display: grid;
+  grid-template-columns: 370px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px;
+  min-height: calc(100vh - 56px);
+}
+.side { display: grid; gap: 12px; align-content: start; }
+.panel, .plot-shell {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+.panel { padding: 12px; }
+.panel h2 { margin: 0 0 10px; font-size: 14px; line-height: 1.2; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.actions { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+.hint, .status { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.status { margin-top: 8px; }
+.check-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: #344054;
+  font-size: 12px;
+  font-weight: 700;
+  min-height: 32px;
+}
+.series-list { display: grid; gap: 8px; max-height: 360px; overflow: auto; }
+.series-row {
+  border: 1px solid #e3e8ef;
+  border-radius: 7px;
+  background: #fbfcfe;
+  padding: 8px;
+  display: grid;
+  gap: 8px;
+}
+.series-head {
+  display: grid;
+  grid-template-columns: auto 34px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+.series-order {
+  display: flex;
+  gap: 4px;
+}
+.series-order button {
+  min-width: 30px;
+  padding: 0 6px;
+}
+.series-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.plot-shell { min-width: 0; padding: 12px; }
+.plot-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.plot-head h2 { margin: 0; font-size: 14px; }
+.canvas-wrap {
+  width: 100%;
+  min-height: calc(100vh - 120px);
+  overflow: auto;
+  background: #f8fafc;
+  border: 1px solid #e3e8ef;
+  border-radius: 6px;
+  padding: 14px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+#plot-svg {
+  background: #fff;
+  box-shadow: 0 8px 28px rgba(17,24,39,.10);
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+}
+.plot-label {
+  cursor: move;
+}
+.summary-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.summary-table th, .summary-table td {
+  border-bottom: 1px solid #e3e8ef;
+  padding: 6px;
+  text-align: left;
+  white-space: nowrap;
+}
+.summary-table th { color: #344054; background: #fbfcfe; }
+.table-wrap { max-height: 240px; overflow: auto; border: 1px solid #e3e8ef; border-radius: 6px; }
+.empty {
+  color: var(--muted);
+  font-size: 12px;
+  padding: 12px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 6px;
+  background: #f8fafc;
+}
+@media (max-width: 980px) {
+  main { grid-template-columns: 1fr; }
+  .canvas-wrap { min-height: 520px; }
+}
+@media (max-width: 620px) {
+  header { align-items: flex-start; flex-direction: column; }
+  main { padding: 10px; }
+  .grid, .grid.three, .series-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Aggregation Line Annotator</h1>
+    <p>CSV 多曲线叠加、ppm 区间截取、按峰面积计算的两点聚合度标注与出版图导出</p>
+  </div>
+  <div class="hint" id="top-status">尚未上传数据</div>
+</header>
+
+<main>
+  <aside class="side">
+    <section class="panel">
+      <h2>数据</h2>
+      <div class="actions">
+        <label class="file-btn primary">上传 CSV
+          <input id="file-input" type="file" accept=".csv,.txt,text/csv,text/plain">
+        </label>
+        <button id="sample-btn">示例数据</button>
+        <button id="clear-btn" class="danger">清空</button>
+      </div>
+      <div id="upload-status" class="status">支持宽表：第一列为 ppm/横坐标，后面每列是一条曲线；也支持长表：series/x/y。</div>
+    </section>
+
+    <section class="panel">
+      <h2>图形设置</h2>
+      <div class="grid">
+        <div>
+          <label>图宽</label>
+          <input id="canvas-w" type="number" min="300" max="3200" step="20" value="700">
+        </div>
+        <div>
+          <label>图高</label>
+          <input id="canvas-h" type="number" min="300" max="2400" step="20" value="500">
+        </div>
+        <div>
+          <label>横轴标题</label>
+          <input id="x-title" value="Chemical Shift (ppm)">
+        </div>
+        <div>
+          <label>纵轴标题</label>
+          <input id="y-title" value="Intensity (a.u.)">
+        </div>
+        <div>
+          <label>显示方式</label>
+          <select id="display-mode">
+            <option value="stacked">上下错开</option>
+            <option value="overlay">同轴叠加</option>
+          </select>
+        </div>
+        <div>
+          <label>Font</label>
+          <input id="font-family" value="Arial">
+        </div>
+        <div>
+          <label>Axis Title</label>
+          <input id="axis-title-size" type="number" min="10" max="42" step="1" value="22">
+        </div>
+        <div>
+          <label>Tick</label>
+          <input id="tick-size" type="number" min="8" max="30" step="1" value="17">
+        </div>
+        <div>
+          <label>Legend</label>
+          <input id="legend-size" type="number" min="8" max="30" step="1" value="20">
+        </div>
+        <div>
+          <label>Annotation</label>
+          <input id="annotation-size" type="number" min="8" max="30" step="1" value="20">
+        </div>
+        <div>
+          <label>Border Width</label>
+          <input id="border-width" type="number" min="0.5" max="8" step="0.1" value="2.5">
+        </div>
+        <div>
+          <label>Curve Width</label>
+          <input id="curve-width" type="number" min="0.5" max="8" step="0.1" value="2.5">
+        </div>
+        <div>
+          <label>左侧 ppm</label>
+          <input id="x-left" type="number" step="0.01" value="5.0">
+        </div>
+        <div>
+          <label>右侧 ppm</label>
+          <input id="x-right" type="number" step="0.01" value="2.4">
+        </div>
+      </div>
+      <div class="grid" style="margin-top:8px">
+        <label class="check-row"><input id="normalize" type="checkbox" checked> 单线归一化</label>
+        <label class="check-row"><input id="show-points" type="checkbox"> 标出两个点</label>
+        <label class="check-row"><input id="enhance-small-peaks" type="checkbox" checked> 增强小峰显示</label>
+      </div>
+      <div class="grid" style="margin-top:8px">
+        <div>
+          <label>平滑窗口</label>
+          <input id="smooth-window" type="number" min="1" max="21" step="2" value="7">
+        </div>
+        <div class="hint" style="align-self:end">只影响显示曲线，窗口越大越平滑。</div>
+      </div>
+      <div class="grid" style="margin-top:8px">
+        <div>
+          <label>局部抑峰中心 (ppm)</label>
+          <input id="suppress-center" type="number" step="0.01" value="2.67">
+        </div>
+        <div>
+          <label>抑峰宽度 / 强度</label>
+          <div class="grid" style="grid-template-columns:1fr 1fr; gap:8px">
+            <input id="suppress-width" type="number" min="0.005" max="0.2" step="0.005" value="0.03">
+            <input id="suppress-strength" type="number" min="0" max="1" step="0.05" value="0.65">
+          </div>
+        </div>
+        <div class="hint" style="align-self:end">只压缩显示里指定 ppm 附近的峰，不改峰面积和聚合度。</div>
+      </div>
+      <p class="hint" style="margin:8px 0 0">增强小峰显示只影响图形可视化，不改变面积和聚合度计算。</p>
+    </section>
+
+    <section class="panel">
+      <h2>峰面积聚合度</h2>
+      <div class="grid">
+        <div>
+          <label>两点选择</label>
+          <select id="point-mode">
+            <option value="manual" selected>手动输入 x1 / x2</option>
+            <option value="auto">自动找两个主峰</option>
+          </select>
+        </div>
+        <div>
+          <label>峰面积公式</label>
+          <select id="agg-method">
+            <option value="fraction" selected>Area2 / (Area1 + Area2)</option>
+            <option value="balance">2 * min(Area1, Area2) / (Area1 + Area2)</option>
+            <option value="minmax">min(|Area1|,|Area2|) / max(|Area1|,|Area2|)</option>
+            <option value="ratio">Area2 / Area1</option>
+          </select>
+          <div class="hint">默认按 x2 占比计算；如果你要看“两峰是否接近”，再切到 balance。</div>
+        </div>
+        <div>
+          <label>最小峰间距</label>
+          <input id="min-gap" type="number" min="0" step="0.1" value="0">
+        </div>
+        <div>
+          <label>默认 x1</label>
+          <input id="default-x1" type="number" step="0.01" value="4.79">
+        </div>
+        <div>
+          <label>默认 x2</label>
+          <input id="default-x2" type="number" step="0.01" value="4.65">
+        </div>
+      </div>
+      <p class="hint" style="margin:8px 0 0">自动模式会在每条曲线中找两个主要局部峰；手动模式可在下面逐条修改 x1 和 x2。</p>
+    </section>
+
+    <section class="panel">
+      <h2>曲线与两点</h2>
+      <div id="series-list" class="series-list"><div class="empty">上传 CSV 后显示每条曲线。</div></div>
+    </section>
+
+    <section class="panel">
+      <h2>导出</h2>
+      <div class="actions">
+        <button id="export-svg" class="good">导出 SVG</button>
+        <button id="export-png" class="good">导出 PNG</button>
+        <button id="export-mpl" class="good" title="导出可复现的 Python/Matplotlib 脚本">导出 Matplotlib .py</button>
+        <button id="export-summary">导出汇总 CSV</button>
+      </div>
+    </section>
+  </aside>
+
+  <section class="plot-shell">
+    <div class="plot-head">
+      <h2>预览</h2>
+      <span class="hint" id="plot-summary">0 条曲线</span>
+    </div>
+    <div class="canvas-wrap">
+      <svg id="plot-svg" xmlns="http://www.w3.org/2000/svg" width="700" height="500" viewBox="0 0 700 500"></svg>
+    </div>
+    <div class="table-wrap" style="margin-top:10px">
+      <table class="summary-table">
+        <thead><tr><th>曲线</th><th>x1</th><th>Area1</th><th>x2</th><th>Area2</th><th>聚合度</th><th>Δppm</th></tr></thead>
+        <tbody id="summary-body"><tr><td colspan="7">暂无数据</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const palette = ["#0f8b8d", "#e83e8c", "#2c2f36", "#2767a3", "#c46a1f", "#6b8e77", "#7c4dff", "#b83b3b", "#1f7a4d", "#595f72"];
+
+const state = {
+  rows: [],
+  columns: [],
+  series: [],
+  summary: []
+};
+
+function parseCSV(text) {
+  const src = text.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  const firstLine = src.split("\n").find(line => line.trim()) || "";
+  const candidates = [",", "\t", ";"];
+  const delimiter = candidates
+    .map(d => ({d, n: splitCSVLine(firstLine, d).length}))
+    .sort((a, b) => b.n - a.n)[0].d;
+  const lines = src.split("\n").filter(line => line.trim().length);
+  const table = lines.map(line => splitCSVLine(line, delimiter));
+  if (table.length < 2) throw new Error("CSV 至少需要表头和一行数据。");
+  const headers = table[0].map((h, i) => String(h || `Column ${i + 1}`).trim());
+  return table.slice(1).map(cells => {
+    const row = {};
+    headers.forEach((h, i) => row[h] = cells[i] == null ? "" : String(cells[i]).trim());
+    return row;
+  }).filter(row => headers.some(h => row[h] !== ""));
+}
+
+function splitCSVLine(line, delimiter) {
+  const out = [];
+  let cell = "";
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    const next = line[i + 1];
+    if (ch === '"' && quoted && next === '"') {
+      cell += '"';
+      i++;
+    } else if (ch === '"') {
+      quoted = !quoted;
+    } else if (ch === delimiter && !quoted) {
+      out.push(cell);
+      cell = "";
+    } else {
+      cell += ch;
+    }
+  }
+  out.push(cell);
+  return out;
+}
+
+function toNumber(value) {
+  if (value == null) return NaN;
+  const cleaned = String(value).trim().replace(/,/g, "");
+  if (cleaned === "") return NaN;
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : NaN;
+}
+
+function inferSeries(rows) {
+  if (!rows.length) return [];
+  const columns = Object.keys(rows[0]);
+  const lower = columns.map(c => c.toLowerCase());
+  const findCol = keys => columns[lower.findIndex(c => keys.some(k => c === k || c.includes(k)))] || "";
+  const seriesCol = findCol(["series", "sample", "name", "line", "group", "曲线", "样品", "名称"]);
+  const xCol = findCol(["ppm", "chemical shift", "shift", "x", "retention", "横坐标", "位移", "化学位移", "time", "minute", "min", "时间"]);
+  const yCol = findCol(["intensity", "signal", "value", "y", "纵坐标", "强度"]);
+
+  if (seriesCol && xCol && yCol && seriesCol !== xCol && yCol !== xCol) {
+    const groups = new Map();
+    rows.forEach(row => {
+      const name = String(row[seriesCol] || "Series").trim() || "Series";
+      const x = toNumber(row[xCol]);
+      const y = toNumber(row[yCol]);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      if (!groups.has(name)) groups.set(name, []);
+      groups.get(name).push({x, y});
+    });
+    return Array.from(groups, ([name, points], index) => makeSeries(name, points, index));
+  }
+
+  const numericCounts = columns.map(col => ({
+    col,
+    count: rows.reduce((sum, row) => sum + (Number.isFinite(toNumber(row[col])) ? 1 : 0), 0)
+  }));
+  const numericCols = numericCounts.filter(item => item.count >= Math.max(2, rows.length * 0.5)).map(item => item.col);
+  if (numericCols.length < 2) throw new Error("没有识别到可绘图的数值列。");
+  const wideX = xCol && numericCols.includes(xCol) ? xCol : numericCols[0];
+  return numericCols.filter(col => col !== wideX).map((col, index) => {
+    const points = rows.map(row => ({x: toNumber(row[wideX]), y: toNumber(row[col])}))
+      .filter(p => Number.isFinite(p.x) && Number.isFinite(p.y));
+    return makeSeries(col, points, index);
+  }).filter(s => s.points.length > 1);
+}
+
+function makeSeries(name, points, index) {
+  const sorted = points.slice().sort((a, b) => a.x - b.x);
+  const auto = findTwoPeaks(sorted, 0);
+  const defaultX1 = Number($("default-x1")?.value);
+  const defaultX2 = Number($("default-x2")?.value);
+  return {
+    id: `s${index}_${Date.now()}_${Math.random().toString(16).slice(2)}`,
+    name,
+    label: name,
+    labelDx: 0,
+    labelDy: 0,
+    color: palette[index % palette.length],
+    visible: true,
+    points: sorted,
+    p1: Number.isFinite(defaultX1) ? defaultX1 : (auto[0]?.x ?? sorted[0]?.x ?? 0),
+    p2: Number.isFinite(defaultX2) ? defaultX2 : (auto[1]?.x ?? sorted[sorted.length - 1]?.x ?? 0)
+  };
+}
+
+function findTwoPeaks(points, minGap) {
+  if (points.length < 2) return points;
+  const candidates = [];
+  const ys = points.map(p => p.y);
+  const yMin = Math.min(...ys);
+  for (let i = 0; i < points.length; i++) {
+    const prev = points[i - 1]?.y ?? -Infinity;
+    const next = points[i + 1]?.y ?? -Infinity;
+    if ((points[i].y >= prev && points[i].y >= next) || i === 0 || i === points.length - 1) {
+      candidates.push({...points[i], score: points[i].y - yMin});
+    }
+  }
+  candidates.sort((a, b) => b.score - a.score);
+  const first = candidates[0] || points[0];
+  const eps = Math.max(1e-12, Math.abs(first.x) * 1e-12);
+  const second = candidates.find(p => Math.abs(p.x - first.x) > eps && Math.abs(p.x - first.x) >= minGap) || candidates[1] || points[points.length - 1];
+  return [first, second].sort((a, b) => a.x - b.x);
+}
+
+function yAtX(points, x) {
+  if (!points.length) return NaN;
+  if (x <= points[0].x) return points[0].y;
+  if (x >= points[points.length - 1].x) return points[points.length - 1].y;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i];
+    if (x >= a.x && x <= b.x) {
+      const t = (x - a.x) / (b.x - a.x || 1);
+      return a.y + (b.y - a.y) * t;
+    }
+  }
+  return points[0].y;
+}
+
+function sampleRange(points, leftX, rightX) {
+  if (!points.length) return [];
+  const lo = Math.min(leftX, rightX);
+  const hi = Math.max(leftX, rightX);
+  if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) return [];
+  const seg = [{x: lo, y: yAtX(points, lo)}];
+  points.forEach(p => {
+    if (p.x > lo && p.x < hi) seg.push({x: p.x, y: p.y});
+  });
+  seg.push({x: hi, y: yAtX(points, hi)});
+  return seg;
+}
+
+function trapezoid(points) {
+  let area = 0;
+  for (let i = 0; i < points.length - 1; i++) {
+    area += (points[i + 1].x - points[i].x) * (points[i].y + points[i + 1].y) / 2;
+  }
+  return area;
+}
+
+function median(values) {
+  if (!values.length) return NaN;
+  const sorted = values.slice().sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+function mad(values) {
+  const med = median(values);
+  if (!Number.isFinite(med)) return NaN;
+  return median(values.map(v => Math.abs(v - med)));
+}
+
+function percentile(values, p) {
+  const filtered = values.filter(v => Number.isFinite(v)).sort((a, b) => a - b);
+  if (!filtered.length) return NaN;
+  const clamped = clamp(p, 0, 1);
+  const idx = (filtered.length - 1) * clamped;
+  const low = Math.floor(idx);
+  const high = Math.ceil(idx);
+  if (low === high) return filtered[low];
+  const t = idx - low;
+  return filtered[low] + (filtered[high] - filtered[low]) * t;
+}
+
+function localSuppress(x, center, width, strength) {
+  if (!Number.isFinite(center) || !Number.isFinite(width) || !Number.isFinite(strength)) return 1;
+  const spread = Math.max(Math.abs(width), 1e-6);
+  const amp = clamp(strength, 0, 1);
+  const distance = (x - center) / spread;
+  const influence = Math.exp(-0.5 * distance * distance);
+  return clamp(1 - amp * influence, 0.15, 1);
+}
+
+function peakMetrics(points, centerX, otherX) {
+  if (!points.length) return {area: NaN, peak: NaN, noise: NaN};
+  const span = points[points.length - 1].x - points[0].x || 1;
+  const pairSpan = Number.isFinite(otherX) ? Math.abs(centerX - otherX) : span * 0.16;
+  const halfWindow = clamp(
+    Math.max(pairSpan * 0.18, 0.012),
+    0.008,
+    Math.min(pairSpan * 0.45, 0.035)
+  );
+  const seg = sampleRange(points, centerX - halfWindow, centerX + halfWindow);
+  if (seg.length < 3) return {area: NaN, peak: NaN, noise: NaN};
+  const rawYs = seg.map(p => p.y);
+  const peakIndex = rawYs.reduce((best, y, idx) => (y > rawYs[best] ? idx : best), 0);
+  const peakPoint = seg[peakIndex];
+  const edgeCount = Math.max(2, Math.min(4, Math.floor(seg.length / 4)));
+  const edgeYs = rawYs.slice(0, edgeCount).concat(rawYs.slice(-edgeCount));
+  const edgeMedian = median(edgeYs);
+  const baseline = Number.isFinite(edgeMedian) ? edgeMedian : Math.min(...rawYs);
+  const corrected = seg.map(p => ({x: p.x, y: Math.max(p.y - baseline, 0)}));
+  const area = Math.max(0, trapezoid(corrected));
+  const peak = Math.max(...corrected.map(p => p.y));
+  const noise = mad(edgeYs.length >= 3 ? edgeYs : rawYs);
+  const width = Math.max(seg[seg.length - 1].x - seg[0].x, span * 0.01);
+  const peakFloor = Number.isFinite(noise) ? noise * 8 : 0;
+  const areaFloor = Number.isFinite(noise) ? noise * width * 3 : 0;
+  const centerOffset = Math.abs(peakPoint.x - centerX);
+  const maxOffset = Math.max(halfWindow * 0.35, span * 0.004);
+  if (centerOffset > maxOffset || peak <= peakFloor || area <= areaFloor) {
+    return {area: 0, peak: 0, noise: Number.isFinite(noise) ? noise : 0};
+  }
+  return {area, peak, noise: Number.isFinite(noise) ? noise : 0};
+}
+
+function smoothPoints(points, windowSize) {
+  const size = Math.max(1, Math.min(21, Math.floor(Number(windowSize) || 1)));
+  if (size <= 1 || points.length < 3) return points.slice();
+  const radius = Math.floor(size / 2);
+  const weights = [];
+  for (let i = -radius; i <= radius; i++) {
+    weights.push(radius + 1 - Math.abs(i));
+  }
+  return points.map((p, idx) => {
+    let sum = 0;
+    let wsum = 0;
+    for (let i = -radius; i <= radius; i++) {
+      const j = clamp(idx + i, 0, points.length - 1);
+      const w = weights[i + radius];
+      sum += points[j].y * w;
+      wsum += w;
+    }
+    return {x: p.x, y: sum / (wsum || 1)};
+  });
+}
+
+function aggregation(area1, area2) {
+  const a = Math.abs(area1);
+  const b = Math.abs(area2);
+  const method = $("agg-method").value;
+  if (method === "fraction") return (a + b) === 0 ? 0 : (b / (a + b)) * 100;
+  if (method === "ratio") return a === 0 ? 0 : (b / a) * 100;
+  if (method === "minmax") return Math.max(a, b) === 0 ? 0 : Math.min(a, b) / Math.max(a, b) * 100;
+  return (a + b) === 0 ? 0 : (2 * Math.min(a, b) / (a + b)) * 100;
+}
+
+function recomputeAutoPoints() {
+  const gap = Number($("min-gap").value) || 0;
+  state.series.forEach(s => {
+    const peaks = findTwoPeaks(s.points, gap);
+    s.p1 = peaks[0]?.x ?? s.p1;
+    s.p2 = peaks[1]?.x ?? s.p2;
+  });
+}
+
+function renderSeriesList() {
+  const box = $("series-list");
+  if (!state.series.length) {
+    box.innerHTML = '<div class="empty">上传 CSV 后显示每条曲线。</div>';
+    return;
+  }
+  box.innerHTML = "";
+  state.series.forEach((s, index) => {
+    const row = document.createElement("div");
+    row.className = "series-row";
+    row.innerHTML = `
+      <div class="series-head">
+        <input data-field="visible" data-index="${index}" type="checkbox" ${s.visible ? "checked" : ""}>
+        <input data-field="color" data-index="${index}" type="color" value="${s.color}">
+        <input data-field="label" data-index="${index}" value="${escapeHTML(s.label || s.name)}" title="${escapeHTML(s.name)}">
+        <div class="series-order">
+          <button type="button" data-action="move-up" data-index="${index}" ${index === 0 ? "disabled" : ""}>上移</button>
+          <button type="button" data-action="move-down" data-index="${index}" ${index === state.series.length - 1 ? "disabled" : ""}>下移</button>
+        </div>
+      </div>
+      <div class="series-grid">
+        <div><label>x1</label><input data-field="p1" data-index="${index}" type="number" step="any" value="${formatRaw(s.p1)}"></div>
+        <div><label>x2</label><input data-field="p2" data-index="${index}" type="number" step="any" value="${formatRaw(s.p2)}"></div>
+      </div>`;
+    box.appendChild(row);
+  });
+}
+
+function moveSeries(index, direction) {
+  const nextIndex = index + direction;
+  if (nextIndex < 0 || nextIndex >= state.series.length) return;
+  const items = state.series.slice();
+  const [item] = items.splice(index, 1);
+  items.splice(nextIndex, 0, item);
+  state.series = items;
+  renderSeriesList();
+  render();
+}
+
+function render() {
+  const svg = $("plot-svg");
+  const width = clamp(Number($("canvas-w").value) || 700, 300, 3200);
+  const height = clamp(Number($("canvas-h").value) || 500, 300, 2400);
+  svg.setAttribute("width", width);
+  svg.setAttribute("height", height);
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  clear(svg);
+
+  const dataX = state.series.flatMap(s => s.points.map(p => p.x));
+  const rawXLeft = Number($("x-left").value);
+  const rawXRight = Number($("x-right").value);
+  const xLeft = Number.isFinite(rawXLeft) ? rawXLeft : Math.max(...dataX);
+  const xRight = Number.isFinite(rawXRight) ? rawXRight : Math.min(...dataX);
+  const rangeLow = Math.min(xLeft, xRight);
+  const rangeHigh = Math.max(xLeft, xRight);
+  const visible = state.series.filter(s => {
+    const inRangeCount = s.points.filter(p => p.x >= rangeLow && p.x <= rangeHigh).length;
+    return s.visible && inRangeCount > 1;
+  });
+  $("plot-summary").textContent = `${visible.length} 条曲线`;
+  if (!visible.length) {
+    drawEmpty(svg, width, height);
+    renderSummaryTable([]);
+    return;
+  }
+
+  const fontFamily = ($("font-family").value || "Arial").trim();
+  const axisTitleSize = clamp(Number($("axis-title-size").value) || 22, 10, 42);
+  const tickSize = clamp(Number($("tick-size").value) || 17, 8, 30);
+  const legendSize = clamp(Number($("legend-size").value) || 20, 8, 30);
+  const annotationSize = clamp(Number($("annotation-size").value) || 20, 8, 30);
+  const borderWidth = clamp(Number($("border-width").value) || 2.5, .5, 8);
+  const curveWidth = clamp(Number($("curve-width").value) || 2.5, .5, 8);
+  svg.setAttribute("font-family", fontFamily);
+  const margin = {left: 96, right: 42, top: 46, bottom: 76};
+  const plotW = width - margin.left - margin.right;
+  const plotH = height - margin.top - margin.bottom;
+  const xMin = Number.isFinite(xLeft) ? xLeft : 5;
+  const xMax = Number.isFinite(xRight) ? xRight : 2.4;
+  const xScale = x => margin.left + (x - xMin) / ((xMax - xMin) || 1) * plotW;
+
+  const normalized = $("normalize").checked;
+  const enhanceSmallPeaks = $("enhance-small-peaks").checked;
+  const smoothWindow = Number($("smooth-window").value) || 1;
+  const suppressCenter = Number($("suppress-center").value);
+  const suppressWidth = Number($("suppress-width").value) || 0;
+  const suppressStrength = Number($("suppress-strength").value) || 0;
+  const stacked = $("display-mode").value === "stacked";
+  const lanes = visible.length;
+  const summaries = [];
+
+  drawFrame(svg, margin, plotW, plotH, tickSize, borderWidth, xMin, xMax, xScale);
+  visible.forEach((s, i) => {
+    const displayPoints = s.points.filter(p => p.x >= rangeLow && p.x <= rangeHigh);
+    const plotPoints = smoothPoints(displayPoints, smoothWindow);
+    const ys = displayPoints.map(p => p.y);
+    const minY = Math.min(...ys);
+    const maxY = Math.max(...ys);
+    const spanY = maxY - minY || 1;
+    const laneGap = stacked ? plotH / lanes : plotH;
+    const laneTop = stacked ? margin.top + i * laneGap + laneGap * 0.12 : margin.top + plotH * 0.08;
+    const laneBottom = stacked ? margin.top + (i + 1) * laneGap - laneGap * 0.18 : margin.top + plotH * 0.92;
+    const laneH = Math.max(1, laneBottom - laneTop);
+    const globalMin = normalized ? minY : Math.min(...visible.flatMap(line => line.points.filter(p => p.x >= rangeLow && p.x <= rangeHigh).map(p => p.y)));
+    const globalMax = normalized ? maxY : Math.max(...visible.flatMap(line => line.points.filter(p => p.x >= rangeLow && p.x <= rangeHigh).map(p => p.y)));
+    const globalSpan = globalMax - globalMin || 1;
+    const displayUpper = enhanceSmallPeaks ? percentile(ys, 0.9975) : maxY;
+    const displaySpan = Math.max((displayUpper - minY) || 1, spanY || 1);
+    const yScale = (x, y) => {
+      let v = normalized ? (y - minY) / displaySpan : (y - globalMin) / globalSpan;
+      v = clamp(v, 0, 1);
+      if (enhanceSmallPeaks) v = Math.pow(v, 0.22);
+      v *= localSuppress(x, suppressCenter, suppressWidth, suppressStrength);
+      return laneBottom - v * laneH;
+    };
+    const baseY = yScale((xMin + xMax) / 2, normalized ? minY : globalMin);
+    drawBaseline(svg, margin.left, margin.left + plotW, baseY, stacked ? "#c9d1dc" : "#e3e8ef");
+    const d = plotPoints.map((p, idx) => `${idx ? "L" : "M"}${xScale(p.x).toFixed(2)},${yScale(p.x, p.y).toFixed(2)}`).join(" ");
+    el(svg, "path", {d, fill: "none", stroke: s.color, "stroke-width": curveWidth, "stroke-linejoin": "round", "stroke-linecap": "round"});
+
+    const x1 = Number(s.p1);
+    const x2 = Number(s.p2);
+    const y1 = yAtX(s.points, x1);
+    const y2 = yAtX(s.points, x2);
+    const m1 = peakMetrics(s.points, x1, x2);
+    const m2 = peakMetrics(s.points, x2, x1);
+    const area1 = m1.area;
+    const area2 = m2.area;
+    const agg = aggregation(area1, area2);
+    const dt = Math.abs(x2 - x1);
+    const p1 = {x: xScale(x1), y: yScale(x1, y1)};
+    const p2 = {x: xScale(x2), y: yScale(x2, y2)};
+    if ($("show-points").checked) {
+      drawPoint(svg, p1.x, p1.y, s.color);
+      drawPoint(svg, p2.x, p2.y, s.color);
+    }
+
+    const labelX = margin.left + plotW - 16 + (s.labelDx || 0);
+    const labelBlockH = annotationSize + legendSize * 1.5;
+    const labelBaseY = Math.max(laneTop + annotationSize, Math.min(laneBottom - labelBlockH, Math.min(p1.y, p2.y) - annotationSize * 1.6));
+    const labelY = labelBaseY - annotationSize * .65 + (s.labelDy || 0);
+    const label = el(svg, "text", {
+      x: labelX,
+      y: labelY,
+      fill: s.color,
+      "font-size": annotationSize,
+      "font-weight": 800,
+      "text-anchor": "end",
+      "class": "plot-label",
+      "data-label-id": s.id
+    });
+    el(label, "tspan", {x: labelX, dy: 0}, formatPct(agg));
+    el(label, "tspan", {x: labelX, dy: annotationSize * 1.5, "font-size": legendSize, "font-weight": 700}, s.label || s.name);
+    summaries.push({name: s.label || s.name, x1, area1, x2, area2, agg, dt, y1, y2});
+  });
+
+  drawAxisTitles(svg, margin, plotW, plotH, axisTitleSize, tickSize);
+  state.summary = summaries;
+  renderSummaryTable(summaries);
+}
+
+function drawFrame(svg, margin, plotW, plotH, tickSize, borderWidth, xMin, xMax, xScale) {
+  const left = margin.left, right = margin.left + plotW, top = margin.top, bottom = margin.top + plotH;
+  el(svg, "rect", {x: left, y: top, width: plotW, height: plotH, fill: "none", stroke: "#111", "stroke-width": borderWidth});
+  const ticks = niceTicks(Math.min(xMin, xMax), Math.max(xMin, xMax), 6);
+  ticks.forEach(t => {
+    const x = xScale(t);
+    el(svg, "line", {x1: x, y1: bottom, x2: x, y2: bottom - 10, stroke: "#111", "stroke-width": borderWidth});
+    el(svg, "text", {x, y: bottom + tickSize + 5, "font-size": tickSize, "font-weight": 700, "text-anchor": "middle", fill: "#111"}, formatNumber(t));
+  });
+}
+
+function drawAxisTitles(svg, margin, plotW, plotH, axisTitleSize, tickSize = 17) {
+  const left = margin.left;
+  const bottom = margin.top + plotH;
+  el(svg, "text", {
+    x: left + plotW / 2,
+    y: bottom + tickSize + axisTitleSize + 12,
+    "text-anchor": "middle",
+    "font-size": axisTitleSize,
+    "font-weight": 800,
+    fill: "#111"
+  }, $("x-title").value || "X");
+  const g = el(svg, "g", {transform: `translate(${left - axisTitleSize * 1.65} ${margin.top + plotH / 2}) rotate(-90)`});
+  el(g, "text", {"text-anchor": "middle", "font-size": axisTitleSize, "font-weight": 800, fill: "#111"}, $("y-title").value || "Y");
+}
+
+function drawBaseline(svg, x1, x2, y, color) {
+  el(svg, "line", {x1, y1: y, x2, y2: y, stroke: color, "stroke-width": 1.5});
+}
+
+function drawPoint(svg, x, y, color) {
+  el(svg, "circle", {cx: x, cy: y, r: 9, fill: "#fff", stroke: color, "stroke-width": 3});
+}
+
+function drawEmpty(svg, width, height) {
+  const margin = {left: 96, right: 42, top: 46, bottom: 76};
+  const plotW = width - margin.left - margin.right;
+  const plotH = height - margin.top - margin.bottom;
+  const axisTitleSize = clamp(Number($("axis-title-size")?.value) || 22, 10, 42);
+  const tickSize = clamp(Number($("tick-size")?.value) || 17, 8, 30);
+  const borderWidth = clamp(Number($("border-width")?.value) || 2.5, .5, 8);
+  const xScale = x => margin.left + (x - 2.4) / (5 - 2.4) * plotW;
+  drawFrame(svg, margin, plotW, plotH, tickSize, borderWidth, 2.4, 5, xScale);
+  el(svg, "text", {x: width / 2, y: height / 2, "text-anchor": "middle", "font-size": 26, fill: "#667085", "font-weight": 700}, "上传 CSV 或点击示例数据");
+  drawAxisTitles(svg, margin, plotW, plotH, axisTitleSize);
+}
+
+function renderSummaryTable(rows) {
+  const tbody = $("summary-body");
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="7">暂无数据</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.map(r => `<tr>
+    <td>${escapeHTML(r.name)}</td>
+    <td>${formatNumber(r.x1)}</td>
+    <td>${formatNumber(r.area1)}</td>
+    <td>${formatNumber(r.x2)}</td>
+    <td>${formatNumber(r.area2)}</td>
+    <td>${formatPct(r.agg)}</td>
+    <td>${formatNumber(r.dt)}</td>
+  </tr>`).join("");
+}
+
+function niceTicks(min, max, count) {
+  if (!Number.isFinite(min) || !Number.isFinite(max) || min === max) return [min || 0];
+  const span = max - min;
+  const step0 = span / Math.max(1, count);
+  const mag = 10 ** Math.floor(Math.log10(step0));
+  const err = step0 / mag;
+  const step = (err >= 7.5 ? 10 : err >= 3.5 ? 5 : err >= 1.5 ? 2 : 1) * mag;
+  const start = Math.ceil(min / step) * step;
+  const out = [];
+  for (let v = start; v <= max + step * .5; v += step) out.push(Number(v.toPrecision(12)));
+  return out;
+}
+
+function updateStatus(message) {
+  $("top-status").textContent = message;
+  $("upload-status").textContent = message;
+}
+
+function loadText(text, sourceName) {
+  const rows = parseCSV(text);
+  const series = inferSeries(rows);
+  if (!series.length) throw new Error("CSV 中没有足够的曲线数据。");
+  state.rows = rows;
+  state.columns = Object.keys(rows[0] || {});
+  state.series = series;
+  if ($("point-mode").value === "auto") recomputeAutoPoints();
+  renderSeriesList();
+  render();
+  updateStatus(`已载入 ${sourceName}，识别到 ${series.length} 条曲线。`);
+}
+
+function sampleCSV() {
+  const xs = Array.from({length: 360}, (_, i) => 2.35 + i * 0.0075);
+  const names = ["SPDE-1", "PPDE", "LDE"];
+  const rows = ["ppm," + names.join(",")];
+  xs.forEach(x => {
+    const values = [
+      peak(x, 4.79, 0.58, .014) + peak(x, 4.65, 1.56, .015) + peak(x, 3.52, .18, .018) + 0.012 * Math.sin(x * 18),
+      peak(x, 4.79, 0.42, .014) + peak(x, 4.65, 1.16, .015) + peak(x, 3.58, .13, .018) + 0.010 * Math.cos(x * 16),
+      peak(x, 4.79, 0.34, .014) + peak(x, 4.65, 0.94, .015) + peak(x, 3.68, .11, .018) + 0.009 * Math.sin(x * 14)
+    ];
+    rows.push([x.toFixed(4), ...values.map(v => v.toFixed(5))].join(","));
+  });
+  return rows.join("\n");
+}
+
+function peak(x, mu, amp, sigma) {
+  return amp * Math.exp(-0.5 * ((x - mu) / sigma) ** 2);
+}
+
+function exportSVG() {
+  const svg = $("plot-svg").cloneNode(true);
+  svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+  downloadBlob(new Blob([svg.outerHTML], {type: "image/svg+xml"}), "aggregation_line_annotator.svg");
+}
+
+function exportPNG() {
+  const svg = $("plot-svg").cloneNode(true);
+  svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+  const source = new XMLSerializer().serializeToString(svg);
+  const img = new Image();
+  const url = URL.createObjectURL(new Blob([source], {type: "image/svg+xml"}));
+  img.onload = () => {
+    const canvas = document.createElement("canvas");
+    const width = Number(svg.getAttribute("width")) || 700;
+    const height = Number(svg.getAttribute("height")) || 500;
+    const scale = Math.max(3, Math.ceil(window.devicePixelRatio || 1));
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.drawImage(img, 0, 0, width, height);
+    URL.revokeObjectURL(url);
+    canvas.toBlob(blob => downloadBlob(blob, "aggregation_line_annotator.png"), "image/png");
+  };
+  img.src = url;
+}
+
+function exportMatplotlib() {
+  const xLeft = Number($("x-left").value);
+  const xRight = Number($("x-right").value);
+  const low = Math.min(xLeft, xRight), high = Math.max(xLeft, xRight);
+  const visible = state.series.filter(s => s.visible && s.points.filter(p => p.x >= low && p.x <= high).length > 1);
+  if (!visible.length) return alert("请先载入数据并生成图形。");
+  const normalized = $("normalize").checked;
+  const enhance = $("enhance-small-peaks").checked;
+  const windowSize = Number($("smooth-window").value) || 1;
+  const center = Number($("suppress-center").value);
+  const suppressWidth = Number($("suppress-width").value) || 0;
+  const strength = Number($("suppress-strength").value) || 0;
+  const stacked = $("display-mode").value === "stacked";
+  const allY = visible.flatMap(line => line.points.filter(p => p.x >= low && p.x <= high).map(p => p.y));
+  const globalMin = Math.min(...allY), globalMax = Math.max(...allY), globalSpan = globalMax - globalMin || 1;
+  const traces = visible.map((s, index) => {
+    const raw = s.points.filter(p => p.x >= low && p.x <= high);
+    const points = smoothPoints(raw, windowSize);
+    const ys = raw.map(p => p.y), minY = Math.min(...ys), maxY = Math.max(...ys), spanY = maxY - minY || 1;
+    const upper = enhance ? percentile(ys, .9975) : maxY;
+    const displaySpan = Math.max((upper - minY) || 1, spanY || 1);
+    const offset = stacked ? (visible.length - 1 - index) * 1.15 : 0;
+    const transformed = points.map(p => {
+      let y = normalized ? (p.y - minY) / displaySpan : (p.y - globalMin) / globalSpan;
+      y = clamp(y, 0, 1);
+      if (enhance) y = Math.pow(y, .22);
+      y *= localSuppress(p.x, center, suppressWidth, strength);
+      return {x:p.x, y:y + offset};
+    });
+    const summary = state.summary[index] || {};
+    return {name:s.label || s.name,color:s.color,x:transformed.map(p=>p.x),y:transformed.map(p=>p.y),x1:Number(s.p1),x2:Number(s.p2),aggregation:Number(summary.agg),offset};
+  });
+  const spec={
+    width:Number($("canvas-w").value)||700,height:Number($("canvas-h").value)||500,xRange:[xLeft,xRight],
+    xTitle:$("x-title").value||"X",yTitle:$("y-title").value||"Y",font:$("font-family").value||"Arial",
+    axisTitle:Number($("axis-title-size").value)||22,tick:Number($("tick-size").value)||17,legend:Number($("legend-size").value)||20,
+    annotation:Number($("annotation-size").value)||20,border:Number($("border-width").value)||2.5,curve:Number($("curve-width").value)||2.5,
+    showPoints:$("show-points").checked,traces
+  };
+  const bytes=new TextEncoder().encode(JSON.stringify(spec));let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));const encoded=btoa(binary);
+  const py=String.raw`#!/usr/bin/env python3
+# Generated by Battery Data Studio NMR / Aggregation.
+# Install once: python3 -m pip install matplotlib
+# Run: python3 this_script.py
+import base64, json
+from pathlib import Path
+import matplotlib as mpl
+import matplotlib.pyplot as plt
+import numpy as np
+SPEC=json.loads(base64.b64decode("${encoded}").decode("utf-8"))
+mpl.rcParams.update({"font.family":"sans-serif","font.sans-serif":[SPEC["font"],"Arial","DejaVu Sans"],"axes.linewidth":SPEC["border"],"axes.labelsize":SPEC["axisTitle"],"xtick.labelsize":SPEC["tick"],"ytick.labelsize":SPEC["tick"],"svg.fonttype":"none","pdf.fonttype":42})
+fig,ax=plt.subplots(figsize=(max(6.4,SPEC["width"]/100),max(4.2,SPEC["height"]/100)),dpi=100)
+for trace in SPEC["traces"]:
+    x=np.asarray(trace["x"],dtype=float); y=np.asarray(trace["y"],dtype=float)
+    ax.plot(x,y,color=trace["color"],linewidth=SPEC["curve"],label=trace["name"])
+    for key in ("x1","x2"):
+        px=trace[key]
+        if SPEC["showPoints"] and np.isfinite(px) and len(x):
+            py=np.interp(px,x,y); ax.scatter([px],[py],s=65,facecolors="white",edgecolors=trace["color"],linewidths=2,zorder=5)
+    pct=trace.get("aggregation")
+    label=(f"{pct:.1f}%  " if pct is not None and np.isfinite(pct) else "")+trace["name"]
+    ax.text(.985,trace["offset"]+.72,label,transform=ax.get_yaxis_transform(),ha="right",va="center",color=trace["color"],fontsize=SPEC["annotation"],fontweight="bold")
+ax.set_xlim(SPEC["xRange"]); ax.set_xlabel(SPEC["xTitle"],fontweight="bold"); ax.set_ylabel(SPEC["yTitle"],fontweight="bold")
+ax.set_yticks([]); ax.tick_params(direction="in",top=True,right=True,width=SPEC["border"]); ax.grid(False)
+fig.tight_layout(); base=Path(__file__).resolve().with_suffix("")
+for path,opts in [(Path(str(base)+".svg"),{}),(Path(str(base)+".pdf"),{}),(Path(str(base)+".png"),{"dpi":600})]: fig.savefig(path,bbox_inches="tight",facecolor="white",**opts); print("Saved",path)
+if "agg" not in mpl.get_backend().lower(): plt.show()
+`;
+  downloadBlob(new Blob([py], {type:"text/x-python;charset=utf-8"}), "NMR_Aggregation_Matplotlib.py");
+}
+
+function exportSummary() {
+  const header = ["series", "x1", "area1", "x2", "area2", "aggregation_percent", "delta_ppm"];
+  const lines = [header.join(",")].concat(state.summary.map(r => [
+    csvCell(r.name), formatRaw(r.x1), formatRaw(r.area1), formatRaw(r.x2), formatRaw(r.area2),
+    formatRaw(r.agg), formatRaw(r.dt)
+  ].join(",")));
+  downloadBlob(new Blob([lines.join("\n")], {type: "text/csv;charset=utf-8"}), "aggregation_summary.csv");
+}
+
+function downloadBlob(blob, filename) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 500);
+}
+
+function csvCell(value) {
+  const s = String(value ?? "");
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function el(parent, name, attrs = {}, text = "") {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", name);
+  Object.entries(attrs).forEach(([k, v]) => node.setAttribute(k, v));
+  if (text !== "") node.textContent = text;
+  parent.appendChild(node);
+  return node;
+}
+
+function clear(node) {
+  while (node.firstChild) node.removeChild(node.firstChild);
+}
+
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, ch => ({'&': "&amp;", '<': "&lt;", '>': "&gt;", '"': "&quot;", "'": "&#39;"}[ch]));
+}
+
+function formatNumber(n) {
+  if (!Number.isFinite(n)) return "";
+  const abs = Math.abs(n);
+  if (abs !== 0 && (abs >= 10000 || abs < .001)) return n.toExponential(2);
+  return Number(n.toFixed(abs < 10 ? 3 : abs < 100 ? 2 : 1)).toString();
+}
+
+function formatRaw(n) {
+  return Number.isFinite(Number(n)) ? String(Number(n)) : "";
+}
+
+function formatPct(n) {
+  return Number.isFinite(n) ? `${Number(n.toFixed(1))}%` : "";
+}
+
+function clamp(n, min, max) {
+  return Math.min(max, Math.max(min, n));
+}
+
+$("file-input").addEventListener("change", async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  try {
+    loadText(await file.text(), file.name);
+  } catch (error) {
+    updateStatus(error.message);
+  }
+});
+
+$("sample-btn").addEventListener("click", () => loadText(sampleCSV(), "示例数据"));
+$("clear-btn").addEventListener("click", () => {
+  state.rows = [];
+  state.columns = [];
+  state.series = [];
+  state.summary = [];
+  renderSeriesList();
+  render();
+  updateStatus("尚未上传数据");
+});
+$("export-svg").addEventListener("click", exportSVG);
+$("export-png").addEventListener("click", exportPNG);
+$("export-mpl").addEventListener("click", exportMatplotlib);
+$("export-summary").addEventListener("click", exportSummary);
+
+$("series-list").addEventListener("click", event => {
+  const btn = event.target.closest?.("button[data-action]");
+  if (!btn) return;
+  const index = Number(btn.dataset.index);
+  if (!Number.isFinite(index)) return;
+  if (btn.dataset.action === "move-up") moveSeries(index, -1);
+  if (btn.dataset.action === "move-down") moveSeries(index, 1);
+  event.preventDefault();
+});
+
+let activeLabelDrag = null;
+let activePan = null;
+$("plot-svg").addEventListener("mousedown", event => {
+  const label = event.target.closest?.(".plot-label");
+  if (!label) return;
+  const series = state.series.find(s => s.id === label.dataset.labelId);
+  if (!series) return;
+  activeLabelDrag = {
+    series,
+    startX: event.clientX,
+    startY: event.clientY,
+    startDx: series.labelDx || 0,
+    startDy: series.labelDy || 0
+  };
+  event.preventDefault();
+  return;
+});
+
+$("plot-svg").addEventListener("mousedown", event => {
+  if (event.target.closest?.(".plot-label")) return;
+  const xLeft = Number($("x-left").value);
+  const xRight = Number($("x-right").value);
+  if (!Number.isFinite(xLeft) || !Number.isFinite(xRight)) return;
+  const dataX = state.series.flatMap(s => s.points.map(p => p.x)).filter(Number.isFinite);
+  if (!dataX.length) return;
+  activePan = {
+    startX: event.clientX,
+    startLeft: xLeft,
+    startRight: xRight,
+    minData: Math.min(...dataX),
+    maxData: Math.max(...dataX),
+    plotW: Math.max(1, (Number($("plot-svg").getAttribute("width")) || 700) - 138)
+  };
+  event.preventDefault();
+});
+
+window.addEventListener("mousemove", event => {
+  if (activePan) {
+    const span = activePan.startLeft - activePan.startRight || 1;
+    const rawShift = -(event.clientX - activePan.startX) * span / activePan.plotW;
+    const minShift = activePan.minData - activePan.startRight;
+    const maxShift = activePan.maxData - activePan.startLeft;
+    const shift = clamp(rawShift, minShift, maxShift);
+    $("x-left").value = (activePan.startLeft + shift).toFixed(3);
+    $("x-right").value = (activePan.startRight + shift).toFixed(3);
+    render();
+  }
+  if (!activeLabelDrag) return;
+  activeLabelDrag.series.labelDx = activeLabelDrag.startDx + event.clientX - activeLabelDrag.startX;
+  activeLabelDrag.series.labelDy = activeLabelDrag.startDy + event.clientY - activeLabelDrag.startY;
+  render();
+});
+
+window.addEventListener("mouseup", () => {
+  activeLabelDrag = null;
+  activePan = null;
+});
+
+["canvas-w", "canvas-h", "x-title", "y-title", "display-mode", "font-family", "axis-title-size", "tick-size", "legend-size", "annotation-size", "border-width", "curve-width", "x-left", "x-right", "normalize", "show-points", "enhance-small-peaks", "smooth-window", "agg-method"].forEach(id => {
+  $(id).addEventListener("input", render);
+});
+
+$("default-x1").addEventListener("input", () => {
+  const value = Number($("default-x1").value);
+  if ($("point-mode").value === "manual" && Number.isFinite(value)) {
+    state.series.forEach(s => s.p1 = value);
+    renderSeriesList();
+  }
+  render();
+});
+
+$("default-x2").addEventListener("input", () => {
+  const value = Number($("default-x2").value);
+  if ($("point-mode").value === "manual" && Number.isFinite(value)) {
+    state.series.forEach(s => s.p2 = value);
+    renderSeriesList();
+  }
+  render();
+});
+
+$("min-gap").addEventListener("input", () => {
+  if ($("point-mode").value === "auto") {
+    recomputeAutoPoints();
+    renderSeriesList();
+  }
+  render();
+});
+
+$("point-mode").addEventListener("change", () => {
+  if ($("point-mode").value === "auto") {
+    recomputeAutoPoints();
+    renderSeriesList();
+  }
+  render();
+});
+
+$("series-list").addEventListener("input", event => {
+  const input = event.target;
+  const index = Number(input.dataset.index);
+  const field = input.dataset.field;
+  const s = state.series[index];
+  if (!s || !field) return;
+  if (field === "visible") s.visible = input.checked;
+  if (field === "color") s.color = input.value;
+  if (field === "label") s.label = input.value.trim() || s.name;
+  if (field === "p1" || field === "p2") s[field] = Number(input.value);
+  render();
+});
+
+render();
+</script>
+</body>
+</html>

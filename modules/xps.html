@@ -1,0 +1,2057 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>XPS Data Visualizer (Dual-File Comparison)</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/plotly.js/2.27.1/plotly.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Arial,Helvetica,sans-serif;background:#f0f2f5;color:#1a1a1a;min-height:0}
+
+/* 压缩顶部页眉空间 */
+.header{background:#1c2b3a;color:#fff;padding:6px 16px;display:flex;align-items:center;justify-content:space-between;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.header-title{font-size:14px;font-weight:700;letter-spacing:.5px}
+.header-sub{font-size:10.5px;opacity:.55;margin-top:2px}
+
+#upload-section{max-width:640px;margin:56px auto;text-align:center}
+#drop-zone{border:2px dashed #b0b8c8;border-radius:10px;padding:52px 32px;background:#fff;cursor:pointer;transition:all .2s}
+#drop-zone:hover,#drop-zone.drag-over{border-color:#2c6fad;background:#f0f6ff}
+#drop-zone .dz-icon{font-size:38px;margin-bottom:10px;opacity:.45}
+#drop-zone p{color:#555;font-size:14px;line-height:1.7}
+#drop-zone strong{color:#2c6fad}
+#file-input{display:none}
+.btn-up{display:inline-block;margin-top:14px;padding:9px 22px;background:#2c6fad;color:#fff;border-radius:5px;cursor:pointer;font-size:13px;font-weight:700;transition:background .2s}
+.btn-up:hover{background:#1d5490}
+.upload-hint{margin-top:12px;font-size:11px;color:#aaa;line-height:1.6}
+
+/* Top Dual File Bar */
+#top-file-bar{display:none;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;padding:6px 16px;background:#eef4fb;border-bottom:1px solid #d0e0f0;font-size:12px;color:#444;flex-shrink:0}
+.file-slots{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.file-slot{display:flex;align-items:center;gap:6px;background:#fff;padding:4px 10px;border-radius:4px;border:1px solid #c8dcf0}
+.file-slot .lbl{font-weight:700;color:#555}
+.file-slot .fname{color:#2c6fad;font-weight:700;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file-slot label{cursor:pointer;color:#2c6fad;text-decoration:underline;font-weight:700}
+.btn-danger-xs{background:#ffebee;color:#c62828;border:1px solid #ffcdd2;padding:2px 6px;border-radius:3px;cursor:pointer;font-size:10.5px}
+.btn-danger-xs:hover{background:#ffcdd2}
+
+/* 重新计算App视口高度，贴合紧凑页眉 */
+#app{display:none;flex-direction:column;min-height:0}
+
+.tab-bar{background:#fff;border-bottom:2px solid #e2e5ea;display:flex;padding:0 14px;overflow-x:auto;flex-shrink:0}
+.tab-btn{padding:8px 16px;font-size:13px;font-weight:500;cursor:pointer;border:none;background:none;border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap;color:#666;transition:all .15s}
+.tab-btn:hover{color:#1c2b3a}
+.tab-btn.active{color:#1c2b3a;border-bottom-color:#2c6fad;font-weight:700}
+.tab-badge{font-size:10px;background:#e8f0fe;color:#2c6fad;padding:1px 5px;border-radius:8px;margin-left:4px}
+
+.content{display:flex;flex:1;overflow:visible;align-items:stretch}
+
+.left-panel{width:224px;background:#fff;border-right:1px solid #e2e5ea;flex-shrink:0;padding:12px 10px;max-height:var(--xps-controls-height,650px);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-gutter:stable;display:flex;flex-direction:column;gap:12px;align-self:flex-start}
+.sec-label{display:block;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:#999;margin-bottom:5px}
+.ctrl select,.ctrl input[type=number],.ctrl input[type=text]{width:100%;padding:4px 8px;font-size:12px;border:1px solid #ccc;border-radius:4px;background:#fafafa}
+.peak-row{display:flex;align-items:center;gap:6px;margin-top:3px}
+.peak-row input[type=text]{flex:1;padding:3px 7px;font-size:11.5px;border:1px solid #ccc;border-radius:4px}
+.btn-s{width:100%;padding:7px;font-size:12px;font-weight:700;border:none;border-radius:4px;cursor:pointer;transition:background .15s}
+.btn-s.primary{background:#2c6fad;color:#fff}.btn-s.primary:hover{background:#1d5490}
+.btn-s.sec{background:#f0f0f0;color:#333}.btn-s.sec:hover{background:#e0e0e0}
+
+/* 右侧绘图区域与表格卡片间距压缩 */
+.right-panel{flex:1;min-width:0;display:flex;flex-direction:column;overflow:visible;padding:6px 8px;gap:6px}
+.six-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.six-file-slots{display:none;gap:6px;flex-wrap:wrap;margin-top:5px}
+.six-control-row{display:grid;grid-template-columns:68px minmax(0,1fr) 38px;gap:4px;align-items:center;margin:4px 0;font-size:11px}
+.six-control-row input[type=text]{min-width:0;width:100%}
+.six-peak-file{margin:5px 0;border:1px solid #d9e2ed;border-radius:5px;padding:4px 6px}
+.six-peak-file summary{cursor:pointer;font-size:11px;font-weight:700;color:#344054}
+.six-individual-row{display:grid;grid-template-columns:minmax(0,1fr) 34px 25px;gap:5px;align-items:center;margin:5px 0;font-size:11px}
+.six-individual-row input[type=color]{width:34px;height:26px;padding:1px}
+.six-individual-row button{min-height:26px;padding:1px 3px;font-size:13px}
+.card{background:#fff;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.09);padding:8px 12px 4px;overflow-x:auto}
+.card-title{font-size:12.5px;font-weight:700;color:#1c2b3a;margin-bottom:4px;padding-left:2px}
+
+/* 压缩拟合结果表格的上下行高，节省空间 */
+.sci-wrap{overflow-x:auto}
+table.sci{width:100%;border-collapse:collapse;font-size:11.5px;font-family:Arial}
+table.sci thead th{padding:4px 8px;text-align:center;font-weight:700;border-top:2px solid #000;border-bottom:1px solid #000;background:#fff;white-space:nowrap}
+table.sci tbody td{padding:4px 8px;text-align:center;border:none;background:#fff}
+table.sci tbody tr:last-child td{border-bottom:2px solid #000}
+table.sci tbody tr:hover td{background:#f5f8ff}
+.chip{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:middle}
+
+.fs-grid{display:grid;grid-template-columns:auto 52px;gap:3px 8px;align-items:center;margin-top:4px}
+.fs-grid label{font-size:11px;color:#555}
+.fs-grid input{padding:3px 5px;font-size:12px;border:1px solid #ccc;border-radius:3px;width:100%;text-align:center}
+.ctrl hr{border:none;border-top:1px solid #e8e8e8;margin:2px 0}
+#loading{display:none;position:fixed;inset:0;background:rgba(255,255,255,.85);z-index:999;align-items:center;justify-content:center;flex-direction:column;gap:12px;font-size:14px;color:#555}
+.spinner{width:34px;height:34px;border:3px solid #ddd;border-top-color:#2c6fad;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <div class="header-title">XPS Data Visualizer (Dual-File Comparison)</div>
+    <div class="header-sub">Support 2-File Side-by-Side comparison · Continuous Gradients · Consolidated Export</div>
+  </div>
+  <div style="font-size:11px;opacity:.45">Binding Energy (eV) vs Intensity (Counts/s)</div>
+</div>
+
+<div id="loading" style="display:none;flex-direction:column">
+  <div class="spinner"></div><div>Parsing Excel…</div>
+</div>
+
+<!-- Initial multi-file drop zone -->
+<div id="upload-section">
+  <div id="drop-zone">
+    <div class="dz-icon">📊</div>
+    <p>Drop your XPS <strong>.xlsx</strong> file(s) here, or click to browse</p>
+    <p style="font-size:12px; color:#888; margin-top:4px;">Select <strong>1, 2 or 6 files</strong>; six files are paired by sample prefix and Before/After filename.</p>
+    <label class="btn-up" for="file-input">Choose File(s)</label>
+    <input type="file" id="file-input" accept=".xlsx,.xls" multiple>
+  </div>
+  <p class="upload-hint">
+    Sheets named by element (C1s, N1s…) · Columns: Raw_0s / Baseline_0s / Envelope_0s / Peak1_0s… for 0s, 60s, 120s
+  </p>
+</div>
+
+<!-- Top Dual-File control bar -->
+<div id="top-file-bar">
+  <label class="btn-up" style="margin:0;padding:5px 10px;font-size:11px">Load 1 / 2 / 6 files
+    <input type="file" id="file-input-reload" accept=".xlsx,.xls" multiple style="display:none">
+  </label>
+  <div class="file-slots">
+    <div class="file-slot">
+      <span class="lbl">File A (Left):</span>
+      <span class="fname" id="name-a">None</span>
+      <label for="file-input-a">Replace</label>
+      <input type="file" id="file-input-a" accept=".xlsx,.xls" style="display:none">
+    </div>
+    <div class="file-slot">
+      <span class="lbl">File B (Right):</span>
+      <span class="fname" id="name-b" style="color:#aaa; font-style:italic;">None (Single view)</span>
+      <label for="file-input-b" id="lbl-b">Add File B</label>
+      <input type="file" id="file-input-b" accept=".xlsx,.xls" style="display:none">
+      <button id="btn-clear-b" class="btn-danger-xs" style="display:none; margin-left:6px;">Remove</button>
+    </div>
+  </div>
+  <div id="six-file-slots" class="six-file-slots"></div>
+  <span style="font-size:11px; color:#666;">Drag any peak text or double-click to edit!</span>
+</div>
+
+<div id="app">
+  <div class="tab-bar" id="tab-bar"></div>
+  <div class="content">
+
+    <!-- Left controls -->
+    <div class="left-panel">
+      <div class="ctrl">
+        <span class="sec-label">Y Normalization</span>
+        <select id="norm-mode">
+          <option value="none">Raw counts</option>
+          <option value="max">Normalize to max</option>
+          <option value="subtract">Subtract baseline</option>
+        </select>
+        <div style="font-size:10px;color:#667085;margin-top:3px">Subtract baseline = each point minus its fitted baseline; vertical offsets below only move the display.</div>
+      </div>
+
+      <div class="ctrl">
+        <span class="sec-label">Match peaks within (eV)</span>
+        <input type="number" id="peak-match-tolerance" value="0.30" min="0" max="5" step="0.05"
+          oninput="updatePeakControls(currentElem);render()">
+        <div style="font-size:10px;color:#667085;margin-top:3px">Same element and etch time: share color and peak name.</div>
+      </div>
+
+      <div class="ctrl">
+        <span class="sec-label">Intensity offset (counts/s)</span>
+        <div id="intensity-offsets"></div>
+        <div style="font-size:10px;color:#667085;margin-top:3px">Fine-tune one etch time; source Excel is unchanged.</div>
+      </div>
+
+      <div class="ctrl">
+        <span class="sec-label">Whole-sample vertical shift</span>
+        <div id="sample-offsets"></div>
+        <div style="font-size:10px;color:#667085;margin-top:3px">Negative values move every time trace, fitted peak and baseline of that file down together.</div>
+      </div>
+
+      <div class="ctrl" id="six-y-controls" style="display:none">
+        <span class="sec-label">Shared Y range (all six)</span>
+        <div class="fs-grid"><label>Min</label><input id="six-y-global-min" type="number" step="any" placeholder="Auto" oninput="render()"><label>Max</label><input id="six-y-global-max" type="number" step="any" placeholder="Auto" oninput="render()"></div>
+        <div id="six-y-pair-controls"></div>
+        <div style="font-size:10px;color:#667085;margin-top:3px">Blank: automatic shared range per sample pair. Global values override pair values.</div>
+      </div>
+
+      <div class="ctrl" id="six-peak-panel" style="display:none">
+        <span class="sec-label">Shared peak names & colors</span>
+        <div id="six-peak-controls"></div>
+        <button class="btn-s sec" style="margin-top:6px" onclick="resetSixPeakStyles()">Restore clean defaults for this element</button>
+      </div>
+
+      <div class="ctrl" id="six-individual-peak-panel" style="display:none">
+        <span class="sec-label">Individual peak colors</span>
+        <div style="font-size:10px;color:#667085;margin:3px 0 6px">Overrides only this file, time and peak. Shared colors remain linked elsewhere.</div>
+        <div id="six-individual-peak-controls"></div>
+      </div>
+
+      <div class="ctrl">
+        <span class="sec-label">Y-axis ticks</span>
+        <select id="ytick-mode">
+          <option value="auto">Auto</option>
+          <option value="none" selected>Hidden (clean)</option>
+        </select>
+      </div>
+
+      <div class="ctrl">
+        <span class="sec-label">Show baseline</span>
+        <select id="show-baseline">
+          <option value="yes">Yes</option>
+          <option value="no">No</option>
+        </select>
+      </div>
+
+      <div class="ctrl">
+        <span class="sec-label">Raw line</span>
+        <div class="fs-grid">
+          <label>Opacity</label>
+          <input type="number" id="raw-opacity" value="0.4" min="0" max="1" step="0.05"
+            oninput="render()">
+          <label>Width (px)</label>
+          <input type="number" id="raw-width" value="1.0" min="0.5" max="5" step="0.1"
+            oninput="render()">
+        </div>
+      </div>
+
+      <div class="ctrl">
+        <span class="sec-label">Envelope line</span>
+        <div class="fs-grid">
+          <label>Opacity</label>
+          <input type="number" id="env-opacity" value="0.8" min="0" max="1" step="0.05"
+            oninput="render()">
+          <label>Width (px)</label>
+          <input type="number" id="env-width" value="1.0" min="0.5" max="6" step="0.1"
+            oninput="render()">
+        </div>
+      </div>
+
+      <!-- Chart Dimensions (默认锁定推荐参数：1500 x 510) -->
+      <div class="ctrl">
+        <span class="sec-label">Chart Size (px)</span>
+        <div class="fs-grid">
+          <label>Width</label>
+          <input type="number" id="chart-w" value="1500" min="400" max="2500" step="10" oninput="onSizeEdit()">
+          <label>Height</label>
+          <input type="number" id="chart-h" value="510" min="300" max="2400" step="10" oninput="onSizeEdit()">
+        </div>
+      </div>
+
+      <!-- X轴精确显示范围控制（针对反向 BE 设计） -->
+      <div class="ctrl">
+        <span class="sec-label">X-Axis Limit (eV)</span>
+        <div class="fs-grid">
+          <label>Max (Left)</label>
+          <input type="number" id="xlim-max" placeholder="Auto" step="0.5" oninput="render()">
+          <label>Min (Right)</label>
+          <input type="number" id="xlim-min" placeholder="Auto" step="0.5" oninput="render()">
+        </div>
+        <div style="margin-top:4px;">
+          <button class="btn-s sec" style="padding:2px; font-size:10px;" onclick="resetXLim()">Reset X-Axis</button>
+        </div>
+      </div>
+
+      <!-- 推荐默认 4% 间距 -->
+      <div class="ctrl" id="col-gap-ctrl" style="display:none">
+        <span class="sec-label">Comparison Gap</span>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <input type="range" id="col-gap" min="0.01" max="0.25" step="0.01" value="0.04" oninput="render()" style="flex:1; cursor:pointer;">
+          <span id="col-gap-val" style="font-size:11px; font-weight:bold; min-width:28px; text-align:right;">4%</span>
+        </div>
+      </div>
+
+      <!-- 独立控制面板：File A (左) -->
+      <div class="ctrl" id="peak-ctrl-panel-a" style="display:none">
+        <span class="sec-label" style="color:#2c6fad">Peaks (Left / File A)</span>
+        <span style="font-size: 10px; color: #888; display: block; margin-bottom: 4px;">默认名称按各刻蚀时间的实际峰位识别；手动输入会覆盖同一峰列。</span>
+        <div id="peak-inputs-a"></div>
+      </div>
+
+      <!-- 独立控制面板：File B (右) -->
+      <div class="ctrl" id="peak-ctrl-panel-b" style="display:none">
+        <span class="sec-label" style="color:#2c6fad">Peaks (Right / File B)</span>
+        <span style="font-size: 10px; color: #888; display: block; margin-bottom: 4px;">默认名称按各刻蚀时间的实际峰位识别；手动输入会覆盖同一峰列。</span>
+        <div id="peak-inputs-b"></div>
+      </div>
+
+      <div class="ctrl">
+        <span class="sec-label">Element Label (Left)</span>
+        <input type="text" id="elem-label-a" placeholder="e.g. LE-C-Before-C1s" oninput="setElementLabel('A',this)"
+          style="font-weight:700;font-size:12px">
+      </div>
+      <div class="ctrl" id="elem-b-ctrl" style="display:none">
+        <span class="sec-label">Element Label (Right)</span>
+        <input type="text" id="elem-label-b" placeholder="e.g. LE-C-After 50 cycles-C1s" oninput="setElementLabel('B',this)"
+          style="font-weight:700;font-size:12px">
+      </div>
+
+      <div class="ctrl">
+        <span class="sec-label">Annotate peaks</span>
+        <select id="annotate-peaks">
+          <option value="yes">Show names</option>
+          <option value="named">Named peaks only</option>
+          <option value="no">Hide</option>
+        </select>
+      </div>
+
+      <!-- 设定推荐科研级字号大小：14 / 17 / 17 / 17 / 14 -->
+      <div class="ctrl">
+        <span class="sec-label">Font Sizes (px)</span>
+        <div class="fs-grid">
+          <label>Peak labels</label>
+          <input type="number" id="fs-peak"   value="14" min="6" max="25" step="0.5" oninput="render()">
+          <label>Time labels</label>
+          <input type="number" id="fs-time"   value="17"  min="6" max="25" step="0.5" oninput="render()">
+          <label>Element name</label>
+          <input type="number" id="fs-elem"   value="17"  min="6" max="25" step="0.5" oninput="render()">
+          <label>Axis title</label>
+          <input type="number" id="fs-xtitle" value="17"  min="6" max="25" step="0.5" oninput="render()">
+          <label>Tick numbers</label>
+          <input type="number" id="fs-xtick"  value="14"  min="6" max="25" step="0.5" oninput="render()">
+        </div>
+        <div style="margin-top:6px">
+          <span class="sec-label" style="margin-bottom:3px">Font Weight</span>
+          <select id="fw-labels" onchange="render()" style="width:100%;padding:4px 7px;font-size:12px;border:1px solid #ccc;border-radius:4px">
+            <option value="normal">Normal</option>
+            <option value="bold" selected>Bold (labels)</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="margin-top:auto;display:flex;flex-direction:column;gap:6px">
+        <button class="btn-s primary" id="btn-export-png" onclick="exportPNG()">⬇ Export PNG (×3)</button>
+        <button class="btn-s sec"     onclick="exportSVG()">⬇ Export SVG</button>
+        <button class="btn-s sec"     onclick="exportMatplotlib()">⬇ Export Matplotlib .py</button>
+        
+        <!-- 配置保存与重置控制器 -->
+        <div style="margin-top:4px; display:grid; grid-template-columns: 1fr 1fr; gap:6px;">
+          <button class="btn-s sec" style="background:#e8f0fe; color:#2c6fad; border:1px solid #c8dcf0;" onclick="saveConfig()">💾 Save</button>
+          <button class="btn-s sec" style="background:#fff3f3; color:#c62828; border:1px solid #ffcdd2;" onclick="resetConfig()">🔄 Reset</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Chart + table -->
+    <div class="right-panel">
+      <div class="card">
+        <div class="card-title" id="chart-title">Select an element above</div>
+        <div style="width:100%; overflow-x:auto;">
+          <!-- 还原为标准非阻碍型 Plotly 挂载容器 -->
+          <div id="plotly-chart"></div>
+        </div>
+      </div>
+      <div class="card" id="table-card" style="display:none">
+        <div class="card-title">Peak Fitting Summary</div>
+        <div class="sci-wrap">
+          <table class="sci" id="peak-table">
+            <thead>
+              <tr>
+                <th>Sample</th><th>Element</th><th>Time</th><th>Peak</th><th>Label</th>
+                <th>Center (eV)</th><th>Area (a.u.)</th><th>Rel. Area (%)</th>
+              </tr>
+            </thead>
+            <tbody id="peak-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════
+//  DATA & COLOR CONFIG STATE
+// ══════════════════════════════════════════════
+let fileA = { name: '', data: null };
+let fileB = { name: '', data: null };
+let sixPairs = [];
+let sixPeakStyles = {};
+let sixPeakOverrides = {};
+let sixPeakGroups = {groups:[],observed:[]};
+let sixYRanges = {};
+let sixAxisMap = [];
+let sixPairRanges = [];
+
+let currentElem = '';
+
+// A 与 B 相互独立的手动颜色与标签存储器
+let peakLabelsA = {}; 
+let peakColorsA = {}; 
+let peakLabelsB = {};
+let peakColorsB = {};
+let peakMatches = {A:{}, B:{}};
+let intensityOffsets = {};
+let sampleOffsets = {};
+let elementLabelOverrides = {};
+
+// 用来缓存配置序列化的输入框 ID 列表
+const CONFIG_KEYS = [
+  'norm-mode', 'ytick-mode', 'show-baseline',
+  'raw-opacity', 'raw-width', 'env-opacity', 'env-width',
+  'chart-w', 'chart-h', 'col-gap', 'peak-match-tolerance',
+  'six-y-global-min', 'six-y-global-max',
+  'fs-peak', 'fs-time', 'fs-elem', 'fs-xtitle', 'fs-xtick',
+  'fw-labels', 'annotate-peaks',
+  'xlim-max', 'xlim-min'
+];
+
+const TIMES = ['0s', '60s', '120s'];
+const TIME_CLR = { '0s': '#2e8c2e', '60s': '#1a9eb5', '120s': '#c94a00' };
+const PEAK_PAL = [
+  { r:220, g: 70, b: 80  },   // coral-red
+  { r:155, g: 90, b:205  },   // lavender
+  { r: 50, g:175, b:110  },   // mint green
+  { r: 60, g:135, b:215  },   // sky blue
+  { r:215, g:150, b: 35  },   // amber
+];
+
+const AX_X = {
+  showline:true, linewidth:1.5, linecolor:'black', mirror:false,
+  ticks:'outside', ticklabelstandoff:5, tickwidth:1.5, tickcolor:'black', ticklen:5,
+  showgrid:false, zeroline:false,
+};
+const AX_Y = {
+  showline:false, mirror:false,
+  ticks:'', tickwidth:0,
+  showgrid:false, zeroline:false,
+};
+
+// ══════════════════════════════════════════════
+//  PARSE EXCEL WORKBOOK (CORE DECLARED & HOISTED AT TOP)
+// ══════════════════════════════════════════════
+function parseWB(wb){
+  const out = {};
+  for(const sn of wb.SheetNames){
+    const ws  = wb.Sheets[sn];
+    const arr = XLSX.utils.sheet_to_json(ws, {header:1, defval:''});
+    if(arr.length < 3) continue;
+    const headers = arr[0].map(h => String(h).trim());
+    const rows    = arr.slice(2);
+
+    const cols = {};
+    headers.forEach((h,i) => {
+      if(!h) return;
+      const vals = rows.map(r => parseFloat(r[i])).filter(v => !isNaN(v));
+      if(vals.length) cols[h] = vals;
+    });
+    if(!cols['Binding Energy (E)']) continue;
+
+    const hasPeaks = headers.some(h => /^Peak\d+_/.test(h));
+    const hasEnv   = headers.some(h => /^Envelope_/.test(h));
+
+    let nPeaks = 0;
+    for(let p=1; p<=10; p++){
+      if(headers.some(h => [`Peak${p}_0s`,`Peak${p}_60s`,`Peak${p}_120s`].includes(h))) nPeaks=p;
+      else break;
+    }
+
+    const times = {};
+    const be0 = cols['Binding Energy (E)'] || [];
+    for(const t of TIMES){
+      const raw  = cols[`Raw_${t}`]      || [];
+      if(!raw.length) continue;
+      const base = cols[`Baseline_${t}`] || [];
+      const env  = cols[`Envelope_${t}`] || [];
+      const peaks = [];
+      for(let p=1; p<=nPeaks; p++){ const c=cols[`Peak${p}_${t}`]; if(c) peaks.push(c); }
+      const n = Math.min(be0.length, raw.length, base.length||1e9, env.length||1e9);
+      times[t] = {
+        be:   be0.slice(0,n),
+        raw:  raw.slice(0,n),
+        base: base.slice(0,n),
+        env:  env.slice(0,n),
+        peaks: peaks.map(pk => pk.slice(0,n)),
+      };
+    }
+
+    const availableTimes = TIMES.filter(t => times[t]?.raw?.length);
+    if(!availableTimes.length) continue;
+    out[sn] = { times, availableTimes, hasPeaks, hasEnv, nPeaks };
+  }
+  return out;
+}
+
+// Helper: 单词格式化（处理全大写缩写或首字母大写）
+function capitalizeWord(word) {
+  if (!word) return '';
+  if (word === word.toUpperCase() && word.length > 1) return word;
+  return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+}
+
+function autoSubscriptLabel(text) {
+  if (!text) return '';
+  let label = String(text);
+  label = label.replace(/\bBF\s*(?:<sub>\s*)?3(?:\s*<\/sub>)?/gi, 'BF<sub>3</sub>');
+  label = label.replace(/\b([A-Z][a-z]?)(?:<sub>\s*)([0-9]+)(?:\s*<\/sub>)([spdf])\b/g, '$1$2$3');
+  return label;
+}
+
+function normalizeElementLabelInput(input) {
+  const next = autoSubscriptLabel(input.value);
+  if (next !== input.value) input.value = next;
+}
+
+// ══════════════════════════════════════════════
+//  ACADEMIC FILENAME FORMATTER (BF3-Before-C1s / BF3-Tgic-After-C1s)
+// ══════════════════════════════════════════════
+function generateDefaultLabel(filename, element) {
+  if (!filename) return element;
+  let name = filename.replace(/\.(xlsx|xls)$/i, '').replace(/^(?:S\d+|\d+)-/i, '');
+  let processedName;
+  const cycle = name.match(/^(.*?)-(0|\d+C)$/i);
+  if (cycle) {
+    const system = cycle[1].toUpperCase();
+    const stage = cycle[2] === '0' ? 'Before' : `After ${parseInt(cycle[2], 10)} cycles`;
+    processedName = `${system}-${stage}`;
+  } else {
+    processedName = name.split('-').filter(part => !/^(?:cycle|cycles|cyles)$/i.test(part))
+      .map(capitalizeWord).join('-');
+  }
+  const cleanEl = element.replace(/\s+/g, '');
+  return new RegExp(`(?:^|-)${cleanEl}$`, 'i').test(processedName)
+    ? processedName : `${processedName}-${cleanEl}`;
+}
+
+function sampleIdentity(filename) {
+  const stem=String(filename||'').replace(/\.(xlsx|xls)$/i,'');
+  let match=stem.match(/^(.*?)-(0|\d+C)$/i);
+  if(match) return {system:match[1].toUpperCase(), stage:match[2]==='0'?'before':'after',cycles:match[2]==='0'?0:parseInt(match[2],10)};
+  match=stem.match(/^(.*?)-(Before(?:[-_ ]cycles)?|After(?:[-_ ]\d+)?(?:[-_ ]cycles)?)$/i);
+  if(match) return {system:match[1].toUpperCase(),stage:/^before/i.test(match[2])?'before':'after',cycles:parseInt(match[2].match(/\d+/)?.[0]||'0',10)};
+  return null;
+}
+
+function inferSixPairs(files) {
+  if(files.length!==6) throw Error('Six-file view needs exactly three Before/After pairs.');
+  const pairs=new Map();
+  for(const file of files) {
+    const id=sampleIdentity(file.name);
+    if(!id) throw Error(`Cannot identify Before/After from ${file.name}. Use names such as LE-C-0.xlsx and LE-C-50C.xlsx.`);
+    if(!pairs.has(id.system)) pairs.set(id.system,{system:id.system,before:null,after:null});
+    const pair=pairs.get(id.system);
+    if(pair[id.stage]) throw Error(`Two ${id.stage} files were found for ${id.system}.`);
+    pair[id.stage]=file;
+  }
+  if(pairs.size!==3||[...pairs.values()].some(pair=>!pair.before||!pair.after))
+    throw Error('Please provide three sample systems, each with one Before and one After file.');
+  return [...pairs.values()].sort((a,b)=>a.system.localeCompare(b.system));
+}
+
+const SIX_NAMED_PEAKS={
+  O1s:[{key:'C-O-C',center:532,label:'C-O-C',color:'#9b5acd'},
+    {key:'S=O/C=O',center:531,label:'S=O/C=O',color:'#32af6e'},
+    {key:'M-O',center:527,label:'M-O',color:'#dc4650',radius:1.5}],
+  F1s:[{key:'-CF3',center:689,label:'-CF<sub>3</sub>',color:'#9b5acd'},
+    {key:'TFSI-related F species',center:687,label:'TFSI-related F species',color:'#32af6e'},
+    {key:'LiF',center:684.85,label:'LiF',color:'#dc4650'}],
+  C1s:[{key:'-CF3',center:292,label:'-CF<sub>3</sub>',color:'#9b5acd'}]
+};
+
+function chemicalPeakDefault(element,center) {
+  let closest=null,distance=Infinity;
+  for(const definition of SIX_NAMED_PEAKS[element]||[]) {
+    const diff=Math.abs(definition.center-center);
+    if(diff<distance){closest=definition;distance=diff;}
+  }
+  return closest && distance<=(closest.radius||1.25)?closest:null;
+}
+
+function stablePeakColor(element,center) {
+  // Match the restrained F1s red/green/purple family; blue separates the crowded C1s shoulder.
+  if(element==='C1s')return center>=291?'#9b5acd':center>=287.7?'#4f85bd':center>=285.5?'#32af6e':'#dc4650';
+  if(element==='O1s')return center>=531.5?'#9b5acd':center>=529?'#32af6e':'#dc4650';
+  if(element==='F1s')return center>=688?'#9b5acd':center>=686?'#32af6e':'#dc4650';
+  const palette=['#319a73','#527fae','#9060bd','#d18a51','#dc4650'];
+  return palette[Math.abs(Math.round(center*2))%palette.length];
+}
+
+function peakSettingAtTime(side,element,index,kind,td) {
+  const configured=peakSetting(side,element,index,kind);
+  if(kind!=='label'||!/^Peak \d+$/.test(configured))return configured;
+  const info=peakInfo(td,index);
+  return chemicalPeakDefault(element,info?.center)?.label||configured;
+}
+
+function sixPeakObservations(element) {
+  const result=[];
+  for(const [pairIndex,pair] of sixPairs.entries()) for(const [side,file] of [['before',pair.before],['after',pair.after]]) {
+    const fd=file.data?.[element];if(!fd)continue;
+    for(const time of getAvailableTimes(fd)) for(let index=0;index<fd.nPeaks;index++) {
+      const info=peakInfo(fd.times[time],index);
+      if(info)result.push({pairIndex,side,time,index,center:info.center,filename:file.name});
+    }
+  }
+  return result;
+}
+
+function buildSixPeakGroups(element) {
+  const tolerance=Math.max(0,Number(document.getElementById('peak-match-tolerance').value)||0);
+  const groups=(SIX_NAMED_PEAKS[element]||[]).map(def=>({...def,count:0,named:true}));
+  const observed=sixPeakObservations(element).sort((a,b)=>a.center-b.center);
+  for(const obs of observed) {
+    let closest=null,distance=Infinity;
+    for(const group of groups) {
+      const diff=Math.abs(group.center-obs.center);
+      const limit=group.named?(group.radius||1.25):tolerance;
+      if(diff<=limit && diff<distance){closest=group;distance=diff;}
+    }
+    if(!closest) {
+      closest={key:`other-${obs.center.toFixed(2)}`,center:obs.center,label:'',
+        color:stablePeakColor(element,obs.center),count:0,named:false};
+      groups.push(closest);
+    }
+    closest.count++;
+    obs.groupKey=closest.key;
+  }
+  if(element==='Li1s') {
+    const colors=['#9b5acd','#32af6e','#dc4650'];
+    groups.filter(group=>group.count&&!group.named).sort((a,b)=>b.center-a.center)
+      .forEach((group,index)=>{group.color=colors[index%colors.length];});
+  }
+  return {groups:groups.filter(group=>group.count),observed};
+}
+
+function sixPeakStyle(element,key) {
+  const group=sixPeakGroups.groups.find(group=>group.key===key);
+  return {...group,...(sixPeakStyles[element]?.[key]||{})};
+}
+
+function sixObservationKey(obs) {
+  return JSON.stringify([obs.filename,obs.time,obs.index,Number(obs.center.toFixed(2))]);
+}
+
+function sixObservationStyle(element,obs) {
+  const shared=sixPeakStyle(element,obs.groupKey);
+  const individual=sixPeakOverrides[element]?.[sixObservationKey(obs)];
+  return individual?.color ? {...shared,color:individual.color} : shared;
+}
+
+function setSixObservationColor(obs,color) {
+  if(!sixPeakOverrides[currentElem])sixPeakOverrides[currentElem]={};
+  const key=sixObservationKey(obs);
+  if(color)sixPeakOverrides[currentElem][key]={color};
+  else delete sixPeakOverrides[currentElem][key];
+  renderSixIndividualPeakControls();render();
+}
+
+function setSixPeakStyle(key,field,value) {
+  if(!sixPeakStyles[currentElem])sixPeakStyles[currentElem]={};
+  if(!sixPeakStyles[currentElem][key])sixPeakStyles[currentElem][key]={};
+  sixPeakStyles[currentElem][key][field]=value;
+  renderSixIndividualPeakControls();
+  render();
+}
+
+function resetSixPeakStyles(){
+  if(!confirm(`Restore default peak names and colors for ${currentElem}? Only this element's manual peak edits will be cleared.`))return;
+  delete sixPeakStyles[currentElem];
+  delete sixPeakOverrides[currentElem];
+  try{
+    const saved=localStorage.getItem('xps_visualizer_config');
+    if(saved){const config=JSON.parse(saved);if(config.sixPeakStyles)delete config.sixPeakStyles[currentElem];
+      if(config.sixPeakOverrides)delete config.sixPeakOverrides[currentElem];
+      localStorage.setItem('xps_visualizer_config',JSON.stringify(config));}
+  }catch(err){console.warn('Could not update saved peak colors',err);}
+  renderSixPeakControls();renderSixIndividualPeakControls();render();
+}
+
+function renderSixPeakControls() {
+  const panel=document.getElementById('six-peak-panel'),root=document.getElementById('six-peak-controls');
+  panel.style.display=sixPairs.length?'block':'none';root.innerHTML='';
+  if(!sixPairs.length)return;
+  for(const group of sixPeakGroups.groups) {
+    const style=sixPeakStyle(currentElem,group.key);
+    const row=document.createElement('div');row.className='six-control-row';
+    const center=document.createElement('span');center.textContent=group.center.toFixed(2)+' eV';
+    const label=document.createElement('input');label.type='text';label.value=style.label;label.placeholder='未命名（图中仅显示能量）';
+    label.addEventListener('change',()=>setSixPeakStyle(group.key,'label',label.value.trim()||group.label));
+    const color=document.createElement('input');color.type='color';color.value=style.color;
+    color.addEventListener('change',()=>setSixPeakStyle(group.key,'color',color.value));
+    row.append(center,label,color);root.appendChild(row);
+  }
+}
+
+function renderSixIndividualPeakControls() {
+  const panel=document.getElementById('six-individual-peak-panel');
+  const root=document.getElementById('six-individual-peak-controls');
+  const openFiles=new Set([...root.querySelectorAll('details[open]')].map(node=>node.dataset.file));
+  panel.style.display=sixPairs.length?'block':'none';root.replaceChildren();
+  if(!sixPairs.length)return;
+  for(const pair of sixPairs)for(const side of ['before','after']) {
+    const file=pair[side];
+    const observations=sixPeakGroups.observed.filter(obs=>obs.filename===file.name)
+      .sort((a,b)=>a.time.localeCompare(b.time)||b.center-a.center);
+    if(!observations.length)continue;
+    const details=document.createElement('details');details.className='six-peak-file';details.dataset.file=file.name;
+    details.open=openFiles.has(file.name);
+    const summary=document.createElement('summary');summary.textContent=`${pair.system} ${side==='before'?'Before':'After'} (${observations.length})`;
+    details.appendChild(summary);
+    for(const obs of observations) {
+      const style=sixObservationStyle(currentElem,obs);
+      const row=document.createElement('div');row.className='six-individual-row';
+      const name=document.createElement('span');
+      const plainLabel=String(style.label||`Peak ${obs.index+1}`).replace(/<[^>]+>/g,'');
+      name.textContent=`${obs.time} · ${plainLabel} · ${obs.center.toFixed(2)}`;
+      name.title=`${file.name} · Peak ${obs.index+1} · ${obs.center.toFixed(2)} eV`;
+      const picker=document.createElement('input');picker.type='color';picker.value=style.color;
+      picker.title='Set only this peak color';
+      picker.addEventListener('change',()=>setSixObservationColor(obs,picker.value));
+      const reset=document.createElement('button');reset.type='button';reset.className='btn-s sec';reset.textContent='↺';
+      reset.title='Use shared peak color';reset.disabled=!sixPeakOverrides[currentElem]?.[sixObservationKey(obs)];
+      reset.addEventListener('click',()=>setSixObservationColor(obs,null));
+      row.append(name,picker,reset);details.appendChild(row);
+    }
+    root.appendChild(details);
+  }
+}
+
+function elementLabelKey(side, element=currentElem) {
+  const filename = side === 'A' ? fileA.name : fileB.name;
+  return `${filename}::${element}`;
+}
+
+function setElementLabel(side, input) {
+  normalizeElementLabelInput(input);
+  elementLabelOverrides[elementLabelKey(side)] = input.value;
+  render();
+}
+
+function peakInfo(td, index) {
+  if (!td?.be?.length || !td.peaks?.[index]?.length) return null;
+  const peak = td.peaks[index], base = td.base || [];
+  let best = -Infinity, center = NaN;
+  for (let i=0; i<Math.min(td.be.length,peak.length); i++) {
+    const height = Number(peak[i]) - Number(base[i] || 0);
+    if (Number.isFinite(height) && height > best) { best=height; center=Number(td.be[i]); }
+  }
+  return best > 0.01 && Number.isFinite(center) ? {center,height:best} : null;
+}
+
+function matchPeaks(element) {
+  const result = {A:{},B:{}};
+  const left=fileA.data?.[element], right=fileB.data?.[element];
+  if (!left || !right) return result;
+  const tolerance = Math.max(0,Number(document.getElementById('peak-match-tolerance').value) || 0);
+  const candidates=[];
+  for(let a=0;a<left.nPeaks;a++) for(let b=0;b<right.nPeaks;b++) {
+    let distance=Infinity;
+    for(const t of TIMES) {
+      const x=peakInfo(left.times[t],a), y=peakInfo(right.times[t],b);
+      if(x && y) distance=Math.min(distance,Math.abs(x.center-y.center));
+    }
+    if(distance <= tolerance + 1e-9) candidates.push({a,b,distance});
+  }
+  candidates.sort((x,y)=>x.distance-y.distance || x.a-y.a || x.b-y.b);
+  for(const {a,b} of candidates) {
+    if(result.A[a] !== undefined || result.B[b] !== undefined) continue;
+    result.A[a]=b; result.B[b]=a;
+  }
+  return result;
+}
+
+function peakSetting(side, element, index, kind) {
+  const sourceIndex = side === 'B' && peakMatches.B[index] !== undefined ? peakMatches.B[index] : index;
+  const store = kind === 'color' ? (side === 'B' && sourceIndex === index && peakMatches.B[index] === undefined ? peakColorsB : peakColorsA)
+    : (side === 'B' && sourceIndex === index && peakMatches.B[index] === undefined ? peakLabelsB : peakLabelsA);
+  return store[element]?.[sourceIndex] || (kind === 'color' ? rgbHex(PEAK_PAL[index % PEAK_PAL.length]) : `Peak ${index+1}`);
+}
+
+function setPeakSetting(side,index,kind,value) {
+  const element=currentElem;
+  const stores = kind === 'color' ? [peakColorsA,peakColorsB] : [peakLabelsA,peakLabelsB];
+  const own=side==='A'?0:1, peer=1-own;
+  if(!stores[own][element]) stores[own][element]=[];
+  stores[own][element][index]=value;
+  const peerIndex=peakMatches[side][index];
+  if(peerIndex !== undefined) {
+    if(!stores[peer][element]) stores[peer][element]=[];
+    stores[peer][element][peerIndex]=value;
+  }
+  updatePeakControls(element);
+  render();
+}
+
+function offsetKey(side,element,time) {
+  const filename=/^S\d+$/.test(side) ? ([...sixPairs.flatMap(pair=>[pair.before,pair.after])][Number(side.slice(1))]?.name||'')
+    : side==='A'?fileA.name:fileB.name;
+  return `${filename}::${element}::${time}`;
+}
+
+function getIntensityOffset(side,element,time) {
+  return Number(intensityOffsets[offsetKey(side,element,time)]) || 0;
+}
+
+function sampleOffsetKey(filename,element){return `${filename}::${element}`;}
+function getSampleOffset(filename,element){return Number(sampleOffsets[sampleOffsetKey(filename,element)])||0;}
+function setSampleOffset(filename,input){
+  const value=Number(input.value);
+  sampleOffsets[sampleOffsetKey(filename,currentElem)]=Number.isFinite(value)?value:0;
+  render();
+}
+
+function renderSampleOffsetControls(element){
+  const root=document.getElementById('sample-offsets');root.innerHTML='';
+  const files=sixPairs.length?sixPairs.flatMap(pair=>[pair.before,pair.after]):[fileA,fileB].filter(file=>file.data);
+  for(const file of files){
+    if(!file.data?.[element])continue;
+    const row=document.createElement('div');row.className='fs-grid';
+    const label=document.createElement('label');label.textContent=file.name.replace(/\.(xlsx|xls)$/i,'');
+    const input=document.createElement('input');input.type='number';input.step='any';
+    input.value=String(getSampleOffset(file.name,element));
+    input.addEventListener('input',()=>setSampleOffset(file.name,input));
+    row.append(label,input);root.appendChild(row);
+  }
+}
+
+function setIntensityOffset(side,time,input) {
+  const value=Number(input.value);
+  intensityOffsets[offsetKey(side,currentElem,time)] = Number.isFinite(value) ? value : 0;
+  render();
+}
+
+function renderIntensityControls(element) {
+  const root=document.getElementById('intensity-offsets');
+  root.innerHTML='';
+  const files=sixPairs.length ? sixPairs.flatMap(pair=>[pair.before,pair.after]).map((file,index)=>['S'+index,file])
+    : [['A',fileA],['B',fileB]];
+  for(const [side,file] of files) {
+    if(!file.data?.[element]) continue;
+    for(const t of getAvailableTimes(file.data[element])) {
+      const row=document.createElement('div'); row.className='fs-grid';
+      const label=document.createElement('label'); label.textContent=sixPairs.length ? `${file.name.replace(/\.(xlsx|xls)$/i,'')} ${t}` : `${side==='A'?'Left':'Right'} ${t}`;
+      const input=document.createElement('input'); input.type='number';input.step='any';
+      input.value=String(getIntensityOffset(side,element,t));
+      input.addEventListener('input',()=>setIntensityOffset(side,t,input));
+      row.append(label,input);root.appendChild(row);
+    }
+  }
+}
+
+function shiftedData(td,mode,offset) {
+  const result=prepData(td,mode);
+  if(!offset) return result;
+  return {...result,raw:result.raw.map(v=>v+offset),base:result.base.map(v=>v+offset),
+    env:result.env.map(v=>v+offset),peaks:result.peaks.map(pk=>pk.map(v=>v+offset))};
+}
+
+// ══════════════════════════════════════════════
+//  INITIALIZE PEAK CONFIG STATE FOR SHEET
+// ══════════════════════════════════════════════
+function initPeakStateForSheet(name, target) {
+  const fd = target === 'A' ? fileA.data[name] : fileB.data[name];
+  if(!fd) return;
+  
+  if(target === 'A') {
+    if(!peakLabelsA[name]) peakLabelsA[name] = [];
+    if(!peakColorsA[name]) peakColorsA[name] = [];
+    for(let i=0; i<fd.nPeaks; i++) {
+      if(!peakLabelsA[name][i]) peakLabelsA[name][i] = `Peak ${i+1}`;
+      if(!peakColorsA[name][i]) {
+        const defC = PEAK_PAL[i % PEAK_PAL.length];
+        peakColorsA[name][i] = rgbHex(defC);
+      }
+    }
+  } else {
+    if(!peakLabelsB[name]) peakLabelsB[name] = [];
+    if(!peakColorsB[name]) peakColorsB[name] = [];
+    for(let i=0; i<fd.nPeaks; i++) {
+      if(!peakLabelsB[name][i]) peakLabelsB[name][i] = `Peak ${i+1}`;
+      if(!peakColorsB[name][i]) {
+        const defC = PEAK_PAL[i % PEAK_PAL.length];
+        peakColorsB[name][i] = rgbHex(defC);
+      }
+    }
+  }
+}
+
+// ══════════════════════════════════════════════
+//  LOCAL STORAGE CONFIGURATION MANAGER
+// ══════════════════════════════════════════════
+function saveConfig() {
+  const config = {
+    layoutVersion: 2,
+    inputs: {},
+    peakLabelsA,
+    peakColorsA,
+    peakLabelsB,
+    peakColorsB,
+    intensityOffsets,
+    sampleOffsets,
+    elementLabelOverrides,
+    sixPeakStyles,
+    sixPeakOverrides,
+    sixYRanges
+  };
+  CONFIG_KEYS.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) config.inputs[id] = el.value;
+  });
+  localStorage.setItem('xps_visualizer_config', JSON.stringify(config));
+  alert('参数与峰色配置已成功保存！下一次启动时将自动为您载入。');
+}
+
+function loadConfig() {
+  const raw = localStorage.getItem('xps_visualizer_config');
+  if (!raw) return;
+  try {
+    const config = JSON.parse(raw);
+    if (config.inputs) {
+      CONFIG_KEYS.forEach(id => {
+        const el = document.getElementById(id);
+        if (el && config.inputs[id] !== undefined) {
+          el.value = config.inputs[id];
+        }
+      });
+      if(config.layoutVersion>=2){
+        for(const id of ['chart-w','chart-h'])document.getElementById(id).dataset.userEdited='1';
+      }
+    }
+    if (config.peakLabelsA) peakLabelsA = config.peakLabelsA;
+    if (config.peakColorsA) peakColorsA = config.peakColorsA;
+    if (config.peakLabelsB) peakLabelsB = config.peakLabelsB;
+    if (config.peakColorsB) peakColorsB = config.peakColorsB;
+    if (config.intensityOffsets) intensityOffsets = config.intensityOffsets;
+    if (config.sampleOffsets) sampleOffsets = config.sampleOffsets;
+    if (config.elementLabelOverrides) elementLabelOverrides = config.elementLabelOverrides;
+    if (config.sixPeakStyles) sixPeakStyles = config.sixPeakStyles;
+    if (config.sixPeakOverrides) sixPeakOverrides = config.sixPeakOverrides;
+    if (config.sixYRanges) sixYRanges = config.sixYRanges;
+  } catch (e) {
+    console.error('Failed to parse cached configuration:', e);
+  }
+}
+
+function resetConfig() {
+  if (confirm('确认要重置所有参数和手动调配的峰色吗？')) {
+    localStorage.removeItem('xps_visualizer_config');
+    alert('配置已成功清除，正在重新加载页面复原默认值...');
+    window.location.reload();
+  }
+}
+
+// ══════════════════════════════════════════════
+//  FILE LISTENERS & DRAG-AND-DROP (High Stability)
+// ══════════════════════════════════════════════
+document.getElementById('file-input').addEventListener('change', e => loadFromFiles(e.target.files));
+document.getElementById('file-input-reload').addEventListener('change', e => loadFromFiles(e.target.files));
+document.getElementById('file-input-a').addEventListener('change', e => loadSingle(e.target.files[0], 'A'));
+document.getElementById('file-input-b').addEventListener('change', e => loadSingle(e.target.files[0], 'B'));
+['norm-mode','ytick-mode','show-baseline','annotate-peaks'].forEach(id =>
+  document.getElementById(id).addEventListener('change',render));
+document.getElementById('annotate-peaks').addEventListener('change',e=>e.target.dataset.userEdited='1');
+
+const dz = document.getElementById('drop-zone');
+dz.addEventListener('dragover',  e => { e.preventDefault(); dz.classList.add('drag-over'); });
+dz.addEventListener('dragleave', ()  => dz.classList.remove('drag-over'));
+dz.addEventListener('drop',      e  => { e.preventDefault(); dz.classList.remove('drag-over'); loadFromFiles(e.dataTransfer.files); });
+dz.addEventListener('click',     ()  => document.getElementById('file-input').click());
+
+document.getElementById('btn-clear-b').addEventListener('click', () => {
+  fileB = { name: '', data: null };
+  document.getElementById('name-b').textContent = "None (Single view)";
+  document.getElementById('name-b').style.color = "#aaa";
+  document.getElementById('name-b').style.fontStyle = "italic";
+  document.getElementById('btn-clear-b').style.display = 'none';
+  document.getElementById('lbl-b').textContent = "Add File B";
+  document.getElementById('elem-b-ctrl').style.display = "none";
+  
+  const wInp = document.getElementById('chart-w');
+  if(!wInp.dataset.userEdited) { wInp.value = "850"; }
+  
+  buildTabs();
+  requestXpsHeight();
+});
+
+function loadSingle(file, target) {
+  if(!file) return;
+  showLoad(true);
+  const r = new FileReader();
+  r.onload = e => {
+    try {
+      const wb = XLSX.read(new Uint8Array(e.target.result), {type:'array'});
+      const parsed = parseWB(wb);
+      if(target === 'A') {
+        fileA = { name: file.name, data: parsed };
+        if(sixPairs.length)sixPairs[0].before=fileA;
+      } else {
+        fileB = { name: file.name, data: parsed };
+        if(sixPairs.length)sixPairs[0].after=fileB;
+      }
+      initAppLayout();
+    } catch(err){ alert('Error parsing file: '+err.message); }
+    showLoad(false);
+  };
+  r.readAsArrayBuffer(file);
+}
+
+function loadSixSlot(index,file) {
+  if(!file||!sixPairs.length)return;
+  showLoad(true);
+  const reader=new FileReader();
+  reader.onload=e=>{
+    try {
+      const parsed={name:file.name,data:parseWB(XLSX.read(new Uint8Array(e.target.result),{type:'array'}))};
+      const pair=sixPairs[Math.floor(index/2)];pair[index%2?'after':'before']=parsed;
+      fileA=sixPairs[0].before;fileB=sixPairs[0].after;initAppLayout();
+    }catch(err){alert('Error parsing file: '+err.message);}showLoad(false);
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function loadFromFiles(files) {
+  if(!files || files.length === 0) return;
+  showLoad(true);
+  
+  const parsePromise = (file) => new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = e => {
+      try {
+        const wb = XLSX.read(new Uint8Array(e.target.result), {type:'array'});
+        resolve({ name: file.name, data: parseWB(wb) });
+      } catch(err){ reject(err); }
+    };
+    r.readAsArrayBuffer(file);
+  });
+
+  if(files.length === 6) {
+    Promise.all(Array.from(files,parsePromise)).then(results=>{
+      sixPairs=inferSixPairs(results);
+      fileA=sixPairs[0].before;fileB=sixPairs[0].after;
+      initAppLayout();showLoad(false);
+    }).catch(err=>{alert('Error loading six files: '+err.message);showLoad(false);});
+  } else if(files.length === 1) {
+    parsePromise(files[0]).then(res => {
+      sixPairs=[];
+      fileA = res;
+      fileB = { name: '', data: null };
+      document.getElementById('name-b').textContent = "None (Single view)";
+      document.getElementById('name-b').style.color = "#aaa";
+      document.getElementById('name-b').style.fontStyle = "italic";
+      document.getElementById('btn-clear-b').style.display = 'none';
+      document.getElementById('lbl-b').textContent = "Add File B";
+      document.getElementById('elem-b-ctrl').style.display = "none";
+      initAppLayout();
+      showLoad(false);
+    }).catch(err => { alert('Error: ' + err.message); showLoad(false); });
+  } else if(files.length === 2) {
+    Promise.all([parsePromise(files[0]), parsePromise(files[1])]).then(results => {
+      sixPairs=[];
+      fileA = results[0];
+      fileB = results[1];
+      initAppLayout();
+      showLoad(false);
+    }).catch(err => { alert('Error parsing files: ' + err.message); showLoad(false); });
+  } else {
+    alert('Please choose 1, 2 or exactly 6 files.');showLoad(false);
+  }
+}
+
+// ══════════════════════════════════════════════
+//  INITIALIZE APP VIEW
+// ══════════════════════════════════════════════
+function initAppLayout() {
+  document.getElementById('upload-section').style.display = 'none';
+  document.getElementById('top-file-bar').style.display   = 'flex';
+  document.getElementById('app').style.display            = 'flex';
+
+  if(fileA.name) {
+    document.getElementById('name-a').textContent = fileA.name;
+  }
+  if(fileB.name) {
+    document.getElementById('name-b').textContent = fileB.name;
+    document.getElementById('name-b').style.color = "#2c6fad";
+    document.getElementById('name-b').style.fontStyle = "normal";
+    document.getElementById('btn-clear-b').style.display = sixPairs.length ? 'none' : 'inline-block';
+    document.getElementById('lbl-b').textContent = "Replace";
+    document.getElementById('elem-b-ctrl').style.display = "block";
+    
+    const wInp = document.getElementById('chart-w');
+    if(!wInp.dataset.userEdited) { wInp.value = sixPairs.length ? '1200' : '1500'; }
+  } else {
+    const wInp = document.getElementById('chart-w');
+    if(!wInp.dataset.userEdited) { wInp.value = "850"; }
+  }
+
+  const extra=document.getElementById('six-file-slots');extra.innerHTML='';
+  extra.style.display=sixPairs.length?'flex':'none';
+  document.getElementById('btn-export-png').textContent=sixPairs.length?'⬇ Export PNG (×2)':'⬇ Export PNG (×3)';
+  const ann=document.getElementById('annotate-peaks');
+  if(!ann.dataset.userEdited)ann.value=sixPairs.length?'named':'yes';
+  if(sixPairs.length) {
+    const hInp=document.getElementById('chart-h');if(!hInp.dataset.userEdited)hInp.value='1260';
+    for(let i=2;i<6;i++) {
+      const file=sixPairs[Math.floor(i/2)][i%2?'after':'before'];
+      const slot=document.createElement('div');slot.className='file-slot';
+      const name=document.createElement('span');name.textContent=file.name;
+      const stage=document.createElement('b');stage.textContent=`${Math.floor(i/2)+1} ${i%2?'After':'Before'}: `;
+      const input=document.createElement('input');input.type='file';input.accept='.xlsx,.xls';input.style.display='none';
+      input.addEventListener('change',()=>loadSixSlot(i,input.files[0]));
+      const label=document.createElement('label');label.textContent='Replace';label.appendChild(input);
+      slot.append(stage,name,label);extra.appendChild(slot);
+    }
+  }
+  document.getElementById('six-y-controls').style.display=sixPairs.length?'block':'none';
+  document.getElementById('peak-ctrl-panel-a').style.display=sixPairs.length?'none':'';
+  document.getElementById('peak-ctrl-panel-b').style.display=sixPairs.length?'none':'';
+  document.getElementById('elem-label-a').parentElement.style.display=sixPairs.length?'none':'';
+  document.getElementById('elem-b-ctrl').style.display=sixPairs.length?'none':(fileB.name?'block':'none');
+
+  buildTabs();
+}
+
+function onSizeEdit() {
+  document.getElementById('chart-w').dataset.userEdited = "1";
+  document.getElementById('chart-h').dataset.userEdited = "1";
+  render();
+}
+
+// ══════════════════════════════════════════════
+//  TAB BUILD (Union of Element sheets)
+// ══════════════════════════════════════════════
+function buildTabs() {
+  const bar = document.getElementById('tab-bar');
+  bar.innerHTML = '';
+  if(!fileA.data) return;
+
+  const keys = sixPairs.length ? [...new Set(sixPairs.flatMap(pair=>[pair.before,pair.after]).flatMap(file=>Object.keys(file.data||{})))] : Object.keys(fileA.data);
+  for(const name of keys){
+    const {hasPeaks, nPeaks} = fileA.data[name] || sixPairs.flatMap(pair=>[pair.before,pair.after]).find(file=>file.data?.[name])?.data[name] || {hasPeaks:false,nPeaks:0};
+    const btn = document.createElement('button');
+    btn.className = 'tab-btn';
+    btn.dataset.el = name;
+    btn.innerHTML  = name + (hasPeaks ? `<span class="tab-badge">${nPeaks}P</span>` : '');
+    btn.addEventListener('click', () => switchEl(name));
+    bar.appendChild(btn);
+  }
+
+  const defaultTab = keys[0];
+  if(defaultTab) {
+    switchEl(defaultTab);
+  }
+}
+
+function switchEl(name){
+  currentElem = name;
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.el===name));
+  
+  const inpA = document.getElementById('elem-label-a');
+  inpA.value = elementLabelOverrides[elementLabelKey('A',name)] ?? autoSubscriptLabel(generateDefaultLabel(fileA.name, name));
+
+  if(fileB.data) {
+    const inpB = document.getElementById('elem-label-b');
+    inpB.value = elementLabelOverrides[elementLabelKey('B',name)] ?? autoSubscriptLabel(generateDefaultLabel(fileB.name, name));
+  }
+
+  updatePeakControls(name);
+  if(sixPairs.length)renderSixYControls();
+  renderIntensityControls(name);
+  renderSampleOffsetControls(name);
+  render();
+}
+
+// ══════════════════════════════════════════════
+//  UPDATE PEAK CONTROLS PANEL (Separated A & B)
+// ══════════════════════════════════════════════
+function updatePeakControls(name) {
+  if(sixPairs.length) {
+    document.getElementById('peak-ctrl-panel-a').style.display='none';
+    document.getElementById('peak-ctrl-panel-b').style.display='none';
+    sixPeakGroups=buildSixPeakGroups(name);renderSixPeakControls();renderSixIndividualPeakControls();return;
+  }
+  document.getElementById('six-peak-panel').style.display='none';
+  document.getElementById('six-individual-peak-panel').style.display='none';
+  const fdA = fileA.data?.[name];
+  const fdB = fileB.data?.[name];
+  peakMatches = matchPeaks(name);
+  
+  const panelA = document.getElementById('peak-ctrl-panel-a');
+  const panelB = document.getElementById('peak-ctrl-panel-b');
+  for(const [side,fd,panel,boxId] of [['A',fdA,panelA,'peak-inputs-a'],['B',fdB,panelB,'peak-inputs-b']]) {
+    panel.style.display = fd?.hasPeaks ? 'block' : 'none';
+    if(!fd?.hasPeaks) continue;
+    initPeakStateForSheet(name,side);
+    const box=document.getElementById(boxId);box.innerHTML='';
+    for(let i=0;i<fd.nPeaks;i++) {
+      const row=document.createElement('div');row.className='peak-row';
+      const color=document.createElement('input');color.type='color';color.value=peakSetting(side,name,i,'color');
+      color.style.cssText='width:28px;height:24px;border:1px solid #ccc;border-radius:3px;padding:0;cursor:pointer';
+      color.addEventListener('change',()=>setPeakSetting(side,i,'color',color.value));
+      const label=document.createElement('input');label.type='text';
+      const configured=peakSetting(side,name,i,'label');
+      const representative=getAvailableTimes(fd).map(time=>peakInfo(fd.times[time],i)).find(Boolean);
+      label.value=/^Peak \d+$/.test(configured) ? (chemicalPeakDefault(name,representative?.center)?.label||configured) : configured;
+      label.placeholder=`Peak ${i+1}`;
+      label.addEventListener('change',()=>setPeakSetting(side,i,'label',label.value.trim()||`Peak ${i+1}`));
+      row.append(color,label);box.appendChild(row);
+    }
+  }
+}
+
+// ══════════════════════════════════════════════
+//  RESET X-AXIS EXPLICIT LIMITS
+// ══════════════════════════════════════════════
+function resetXLim() {
+  document.getElementById('xlim-max').value = '';
+  document.getElementById('xlim-min').value = '';
+  render();
+}
+
+// ══════════════════════════════════════════════
+//  RENDER CORE (Dynamic time rows, dual subplot grid)
+// ══════════════════════════════════════════════
+function getAvailableTimes(fd){
+  return TIMES.filter(t => Array.isArray(fd?.times?.[t]?.raw) && fd.times[t].raw.length > 0);
+}
+
+function plotlyAxisRef(index){
+  return index === 1 ? 'y' : `y${index}`;
+}
+
+function plotlyLayoutAxisKey(ref){
+  return ref === 'y' ? 'yaxis' : `yaxis${ref.slice(1)}`;
+}
+
+function sixAxisRef(letter,index){return index===1?letter:`${letter}${index}`;}
+
+function renderSixYControls() {
+  const root=document.getElementById('six-y-pair-controls');root.innerHTML='';
+  for(const [index,pair] of sixPairs.entries()) {
+    const heading=document.createElement('div');heading.textContent=pair.system+' pair';
+    heading.style.cssText='font-size:11px;font-weight:700;margin-top:7px';root.appendChild(heading);
+    const grid=document.createElement('div');grid.className='fs-grid';
+    for(const [labelText,kind] of [['Min','min'],['Max','max']]) {
+      const label=document.createElement('label');label.textContent=labelText;
+      const input=document.createElement('input');input.type='number';input.step='any';input.placeholder='Auto';
+      input.id=`six-y-${kind}-${index}`;input.value=sixYRanges[pair.system]?.[kind]??'';
+      input.addEventListener('input',()=>{if(!sixYRanges[pair.system])sixYRanges[pair.system]={};sixYRanges[pair.system][kind]=input.value;render();});
+      grid.append(label,input);
+    }
+    root.appendChild(grid);
+  }
+}
+
+function renderSix() {
+  if(!currentElem||!sixPairs.length)return;
+  const files=sixPairs.flatMap(pair=>[pair.before,pair.after]);
+  const chart=document.getElementById('plotly-chart');
+  const layout={plot_bgcolor:'white',paper_bgcolor:'white',showlegend:false,
+    font:{family:'Arial',size:12,color:'#111'},margin:{l:48,r:18,t:54,b:56},
+    width:Number(document.getElementById('chart-w').value)||1200,
+    height:Number(document.getElementById('chart-h').value)||1260,annotations:[]};
+  const traces=[],axisMap=[],yRanges=[];
+  const norm=document.getElementById('norm-mode').value;
+  const showBaseline=document.getElementById('show-baseline').value==='yes';
+  const annotationMode=document.getElementById('annotate-peaks').value;
+  const bold=document.getElementById('fw-labels').value==='bold';
+  const rawOpacity=Number(document.getElementById('raw-opacity').value)||0.4;
+  const rawWidth=Number(document.getElementById('raw-width').value)||1;
+  const envOpacity=Number(document.getElementById('env-opacity').value)||0.8;
+  const envWidth=Number(document.getElementById('env-width').value)||1;
+  const fsPeak=Number(document.getElementById('fs-peak').value)||14;
+  const fsTime=Number(document.getElementById('fs-time').value)||17;
+  const fsElem=Number(document.getElementById('fs-elem').value)||17;
+  const manualMax=Number(document.getElementById('xlim-max').value);
+  const manualMin=Number(document.getElementById('xlim-min').value);
+  const globalX=[];
+  for(const file of files)for(const time of getAvailableTimes(file.data?.[currentElem]))
+    globalX.push(...file.data[currentElem].times[time].be.filter(Number.isFinite));
+  if(!globalX.length){Plotly.purge(chart);return;}
+  const xRange=[document.getElementById('xlim-max').value!==''?manualMax:Math.max(...globalX),
+    document.getElementById('xlim-min').value!==''?manualMin:Math.min(...globalX)];
+  const pairTimes=sixPairs.map(pair=>[...new Set([pair.before,pair.after].flatMap(file=>getAvailableTimes(file.data?.[currentElem])))].reverse());
+  const totalBands=pairTimes.reduce((n,t)=>n+t.length,0);
+  const intra=0.012,inter=0.095,topPad=0.035;
+  const intraCount=pairTimes.reduce((n,t)=>n+Math.max(0,t.length-1),0);
+  const band=(1-topPad-inter*2-intra*intraCount)/totalBands;
+  let top=1-topPad,axisIndex=0;
+  const peakLookup=new Map(sixPeakGroups.observed.map(obs=>[`${obs.pairIndex}:${obs.side}:${obs.time}:${obs.index}`,obs]));
+  const globalMinInput=document.getElementById('six-y-global-min').value;
+  const globalMaxInput=document.getElementById('six-y-global-max').value;
+  for(let p=0;p<3;p++) {
+    const pair=sixPairs[p],times=pairTimes[p];
+    let lo=Infinity,hi=-Infinity;
+    for(const [side,file] of [['before',pair.before],['after',pair.after]]) for(const time of times) {
+      const td=file.data?.[currentElem]?.times?.[time];if(!td?.raw?.length)continue;
+      const shifted=shiftedData(td,norm,getIntensityOffset('S'+(2*p+(side==='after'?1:0)),currentElem,time)+getSampleOffset(file.name,currentElem));
+      for(const series of [shifted.raw,shifted.base,shifted.env,...shifted.peaks])for(const value of series)
+        if(Number.isFinite(value)){lo=Math.min(lo,value);hi=Math.max(hi,value);}
+    }
+    if(!Number.isFinite(lo)){lo=0;hi=1;}
+    const span=Math.max(hi-lo,Math.abs(hi)*.05,1e-9);
+    const setting=sixYRanges[pair.system]||{};
+    const yRange=[globalMinInput!==''?Number(globalMinInput):setting.min!==undefined&&setting.min!==''?Number(setting.min):lo-span*.08,
+      globalMaxInput!==''?Number(globalMaxInput):setting.max!==undefined&&setting.max!==''?Number(setting.max):hi+span*.30];
+    yRanges.push(yRange);
+    const pairStartIndex=axisIndex+1;
+    for(const [r,time] of times.entries()) {
+      const domainY=[top-band,top];top-=band+(r===times.length-1?(p<2?inter:0):intra);
+      for(const [col,side,file] of [[0,'before',pair.before],[1,'after',pair.after]]) {
+        axisIndex++;
+        const xRef=sixAxisRef('x',axisIndex),yRef=sixAxisRef('y',axisIndex);
+        const xKey=axisIndex===1?'xaxis':`xaxis${axisIndex}`;
+        const yKey=axisIndex===1?'yaxis':`yaxis${axisIndex}`;
+        const bottom=r===times.length-1;
+        const domainX=col===0?[0,.48]:[.52,1];
+        layout[xKey]={domain:domainX,anchor:yRef,range:xRange,matches:axisIndex===1?undefined:'x',
+          showline:bottom,linewidth:1.6,linecolor:'#111',showticklabels:bottom,showgrid:false,zeroline:false,
+          tickfont:{size:Number(document.getElementById('fs-xtick').value)||14},ticks:bottom?'inside':'',
+          ticklen:6,tickwidth:1.3,tickcolor:'#111',
+          title:bottom?{text:'Binding Energy (eV)',standoff:2,font:{size:Number(document.getElementById('fs-xtitle').value)||17}}:undefined};
+        layout[yKey]={domain:domainY,anchor:xRef,range:yRange,
+          matches:axisIndex===pairStartIndex?undefined:sixAxisRef('y',pairStartIndex),
+          showticklabels:document.getElementById('ytick-mode').value!=='none'&&col===0,
+          showline:false,zeroline:false,showgrid:false};
+        axisMap.push({x:xRef,y:yRef,pair:p,col,time,label:generateDefaultLabel(file.name,currentElem)});
+        const td=file.data?.[currentElem]?.times?.[time];
+        if(!td?.raw?.length)continue;
+        const {be,raw,base,env,peaks}=shiftedData(td,norm,getIntensityOffset('S'+(2*p+col),currentElem,time)+getSampleOffset(file.name,currentElem));
+        for(let i=0;i<peaks.length;i++) {
+          const info=peakInfo(td,i);if(!info)continue;
+          const obs=peakLookup.get(`${p}:${side}:${time}:${i}`);if(!obs)continue;
+          const style=sixObservationStyle(currentElem,obs),rgb=hexToRgb(style.color);
+          const fill=gradientFill(be,peaks[i],base,rgb,yRef,xRef).filter((_,j)=>j%2===0);
+          fill.forEach(trace=>trace.fillcolor=`rgba(${rgb.r},${rgb.g},${rgb.b},0.06)`);traces.push(...fill);
+          traces.push({x:be,y:peaks[i],mode:'lines',line:{color:style.color,width:1.2},xaxis:xRef,yaxis:yRef,showlegend:false,hoverinfo:'skip'});
+          if(annotationMode==='yes'||(annotationMode==='named'&&style.label)){
+            const {peakBE,peakY}=findPeakMax(be,peaks[i],base);
+            const peakText=style.label ? `${bold?`<b>${style.label}</b>`:style.label}<br>${peakBE.toFixed(2)}` : peakBE.toFixed(2);
+            layout.annotations.push({x:peakBE,y:peakY,xref:xRef,yref:yRef,
+              text:peakText,showarrow:false,
+              xanchor:'center',yanchor:'bottom',yshift:4,font:{size:fsPeak,color:style.color,family:'Arial'}});
+          }
+        }
+        if(env.length)traces.push({x:be,y:env,mode:'lines',line:{color:`rgba(40,40,40,${envOpacity})`,width:envWidth},xaxis:xRef,yaxis:yRef,showlegend:false,hoverinfo:'skip'});
+        if(showBaseline&&base.length)traces.push({x:be,y:base,mode:'lines',line:{color:'rgba(160,140,40,.8)',width:1},xaxis:xRef,yaxis:yRef,showlegend:false,hoverinfo:'skip'});
+        traces.push({x:be,y:raw,mode:'lines',line:{color:TIME_CLR[time]||'#178a9e',width:rawWidth},opacity:rawOpacity,
+          xaxis:xRef,yaxis:yRef,showlegend:false,hovertemplate:`BE: %{x:.2f} eV<br>${time}: %{y:.1f}<extra></extra>`});
+        layout.annotations.push({xref:'paper',yref:'paper',x:domainX[1]-.006,y:domainY[1]-.004,
+          text:bold?`<b>${time}</b>`:time,showarrow:false,xanchor:'right',yanchor:'top',font:{size:fsTime,color:TIME_CLR[time]||'#178a9e'}});
+        if(r===0)layout.annotations.push({xref:'paper',yref:'paper',x:domainX[0]+.003,y:domainY[1]+.018,
+          text:`<b>${generateDefaultLabel(file.name,currentElem)}</b>`,
+          showarrow:false,xanchor:'left',yanchor:'bottom',font:{size:fsElem,color:'#1c2b3a'}});
+      }
+    }
+  }
+  document.getElementById('chart-title').textContent=`${currentElem} · Three Before/After pairs`;
+  sixAxisMap=axisMap;sixPairRanges=yRanges;
+  document.getElementById('col-gap-ctrl').style.display='none';
+  Promise.resolve(Plotly.react(chart,traces,layout,{responsive:false,displayModeBar:true,edits:{annotationPosition:true,annotationText:true}}))
+    .then(requestXpsHeight);
+  document.getElementById('table-card').style.display='none';
+  requestXpsHeight();
+}
+
+function requestXpsHeight(){
+  requestAnimationFrame(()=>window.parent.postMessage({type:'battery-xps-height',height:document.documentElement.scrollHeight},'*'));
+}
+
+function render(){
+  if(sixPairs.length){renderSix();return;}
+  if(!currentElem || !fileA.data?.[currentElem]) return;
+  
+  const hasB = !!(fileB.data?.[currentElem]);
+
+  const colGapCtrl = document.getElementById('col-gap-ctrl');
+  colGapCtrl.style.display = hasB ? 'block' : 'none';
+
+  const normMode      = document.getElementById('norm-mode').value;
+  const ytickMode     = document.getElementById('ytick-mode').value;
+  const showBaseline  = document.getElementById('show-baseline').value === 'yes';
+  const annotatePeaks = document.getElementById('annotate-peaks').value === 'yes';
+
+  const rawOpacity  = Math.min(1, Math.max(0, parseFloat(document.getElementById('raw-opacity').value)  ?? 0.4));
+  const rawWidth    = Math.max(0.5,           parseFloat(document.getElementById('raw-width').value)    ?? 1.0);
+  const envOpacity  = Math.min(1, Math.max(0, parseFloat(document.getElementById('env-opacity').value)  ?? 0.8));
+  const envWidth    = Math.max(0.5,           parseFloat(document.getElementById('env-width').value)    ?? 1.0);
+
+  const chartWidth  = parseFloat(document.getElementById('chart-w').value) || 1500;
+  const chartHeight = parseFloat(document.getElementById('chart-h').value) || 510;
+
+  // 读取结合能 X 轴手动控制值
+  const xLimMaxVal = parseFloat(document.getElementById('xlim-max').value);
+  const xLimMinVal = parseFloat(document.getElementById('xlim-min').value);
+
+  const colGapVal = parseFloat(document.getElementById('col-gap').value) || 0.04;
+  document.getElementById('col-gap-val').textContent = Math.round(colGapVal * 100) + '%';
+
+  const colWidth = (1.0 - colGapVal) / 2;
+  const domainA  = [0.0, colWidth];
+  const domainB  = [1.0 - colWidth, 1.0];
+
+  const FS = {
+    peak:   parseFloat(document.getElementById('fs-peak').value)   || 14,
+    time:   parseFloat(document.getElementById('fs-time').value)   || 17,
+    elem:   parseFloat(document.getElementById('fs-elem').value)   || 17,
+    xtitle: parseFloat(document.getElementById('fs-xtitle').value) || 17,
+    xtick:  parseFloat(document.getElementById('fs-xtick').value)  || 14,
+  };
+  const bold = document.getElementById('fw-labels').value === 'bold';
+
+  document.getElementById('chart-title').textContent = currentElem + (hasB ? " [Before vs After]" : "");
+
+  const elemLabelA = (document.getElementById('elem-label-a').value || currentElem).trim();
+  const elemLabelB = hasB ? (document.getElementById('elem-label-b').value || currentElem).trim() : '';
+
+  const fdA = fileA.data[currentElem];
+  const fdB = hasB ? fileB.data[currentElem] : null;
+  const activeTimes = TIMES.filter(t => getAvailableTimes(fdA).includes(t) || getAvailableTimes(fdB).includes(t));
+  if(!activeTimes.length) return;
+
+  const GAP = activeTimes.length > 1 ? 0.030 : 0;
+  const PH  = (1 - (activeTimes.length - 1) * GAP) / activeTimes.length;
+  const D = {};
+  activeTimes.forEach((t, i) => { D[t] = [i * (PH + GAP), i * (PH + GAP) + PH]; });
+  const topTime = activeTimes[activeTimes.length - 1];
+  const bottomTime = activeTimes[0];
+  const topToBottom = [...activeTimes].reverse();
+
+  const traces      = [];
+  const annotations = [];
+  const Y_MAP_A = {};
+  const Y_MAP_B = {};
+  topToBottom.forEach((t, i) => {
+    Y_MAP_A[t] = plotlyAxisRef(i + 1);
+    if(hasB) Y_MAP_B[t] = plotlyAxisRef(activeTimes.length + i + 1);
+  });
+
+  // ── 1. FILE A TRACES ──
+  for(const t of activeTimes){
+    const td  = fdA.times[t];
+    if(!td?.raw?.length) continue;
+    const yax = Y_MAP_A[t];
+    const xax = 'x';
+    let {be, raw, base, env, peaks} = shiftedData(td, normMode, getIntensityOffset('A',currentElem,t)+getSampleOffset(fileA.name,currentElem));
+
+    if(fdA.hasPeaks && peaks.length){
+      for(let i=0;i<peaks.length;i++){
+        const hex = peakSetting('A',currentElem,i,'color');
+        const pal = hexToRgb(hex);
+
+        const fillTrs = gradientFill(be, peaks[i], base, pal, yax, xax);
+        traces.push(...fillTrs);
+
+        traces.push({
+          x: be, y: peaks[i], mode:'lines',
+          line:{color:`rgba(${pal.r},${pal.g},${pal.b},0.85)`, width:1.1},
+          yaxis: yax, xaxis: xax, showlegend: false, hoverinfo: 'skip',
+        });
+
+        if(annotatePeaks){
+          const label = peakSettingAtTime('A',currentElem,i,'label',td);
+          const {peakBE, peakY} = findPeakMax(be, peaks[i], base);
+          
+          const nameHtml   = bold ? `<b>${label}</b>` : label;
+          const energyHtml = `<span style="font-size: ${FS.peak - 1}px; font-weight: normal;">${peakBE.toFixed(2)}</span>`;
+          const combinedLabel = `${nameHtml}<br>${energyHtml}`;
+
+          annotations.push({
+            x: peakBE, y: peakY, yref: yax, xref: xax,
+            text: combinedLabel,
+            showarrow: false,
+            font:{size:FS.peak, color:`rgb(${pal.r},${pal.g},${pal.b})`, family:'Arial'},
+            xanchor:'center', yanchor:'bottom', yshift:4,
+          });
+        }
+      }
+      if(fdA.hasEnv && env.length){
+        traces.push({
+          x:be, y:env, mode:'lines',
+          line:{color:`rgba(40,40,40,${envOpacity})`, width:envWidth},
+          yaxis:yax, xaxis: xax, showlegend:false, hoverinfo:'skip',
+        });
+      }
+    }
+
+    if(showBaseline && base.length){
+      traces.push({
+        x:be, y:base, mode:'lines',
+        line:{color:'rgba(160,140,40,0.80)', width:1},
+        yaxis:yax, xaxis: xax, showlegend:false, hoverinfo:'skip',
+      });
+    }
+
+    const baseHex = TIME_CLR[t];
+    const [rr,gg,bb] = [1,3,5].map(o=>parseInt(baseHex.slice(o,o+2),16));
+    traces.push({
+      x:be, y:raw, mode:'lines',
+      line:{color:`rgba(${rr},${gg},${bb},${rawOpacity})`, width:rawWidth},
+      yaxis:yax, xaxis: xax, showlegend:false,
+      hovertemplate:`BE: %{x:.2f} eV<br>${t}: %{y:.1f}<extra></extra>`,
+    });
+
+    annotations.push({
+      xref: 'paper', yref: 'paper',
+      x: hasB ? (colWidth - 0.015) : 0.97, 
+      y: D[t][1] - 0.005,
+      text: bold ? `<b>${t}</b>` : t,
+      showarrow:false, xanchor:'right', yanchor:'top',
+      font:{size:FS.time, color:TIME_CLR[t], family:'Arial'},
+    });
+  }
+
+  annotations.push({
+    xref:'paper', yref:'paper', x:0.01, y:D[topTime][1],
+    text: bold ? `<b>${elemLabelA}</b>` : elemLabelA,
+    showarrow:false, xanchor:'left', yanchor:'top',
+    font:{size:FS.elem, color:'#1c2b3a', family:'Arial'},
+  });
+
+  // ── 2. FILE B TRACES ──
+  if(hasB) {
+    for(const t of activeTimes){
+      const td  = fdB.times[t];
+      if(!td?.raw?.length) continue;
+      const yax = Y_MAP_B[t];
+      const xax = 'x2';
+       let {be, raw, base, env, peaks} = shiftedData(td, normMode, getIntensityOffset('B',currentElem,t)+getSampleOffset(fileB.name,currentElem));
+
+      if(fdB.hasPeaks && peaks.length){
+        for(let i=0;i<peaks.length;i++){
+          const hex = peakSetting('B',currentElem,i,'color');
+          const pal = hexToRgb(hex);
+
+          const fillTrs = gradientFill(be, peaks[i], base, pal, yax, xax);
+          traces.push(...fillTrs);
+
+          traces.push({
+            x: be, y: peaks[i], mode:'lines',
+            line:{color:`rgba(${pal.r},${pal.g},${pal.b},0.85)`, width:1.1},
+            yaxis: yax, xaxis: xax, showlegend: false, hoverinfo: 'skip',
+          });
+
+          if(annotatePeaks){
+            const label = peakSettingAtTime('B',currentElem,i,'label',td);
+            const {peakBE, peakY} = findPeakMax(be, peaks[i], base);
+            
+            const nameHtml   = bold ? `<b>${label}</b>` : label;
+            const energyHtml = `<span style="font-size: ${FS.peak - 1}px; font-weight: normal;">${peakBE.toFixed(2)}</span>`;
+            const combinedLabel = `${nameHtml}<br>${energyHtml}`;
+
+            annotations.push({
+              x: peakBE, y: peakY, yref: yax, xref: xax,
+              text: combinedLabel,
+              showarrow: false,
+              font:{size:FS.peak, color:`rgb(${pal.r},${pal.g},${pal.b})`, family:'Arial'},
+              xanchor:'center', yanchor:'bottom', yshift:4,
+            });
+          }
+        }
+        if(fdB.hasEnv && env.length){
+          traces.push({
+            x:be, y:env, mode:'lines',
+            line:{color:`rgba(40,40,40,${envOpacity})`, width:envWidth},
+            yaxis:yax, xaxis: xax, showlegend:false, hoverinfo:'skip',
+          });
+        }
+      }
+
+      if(showBaseline && base.length){
+        traces.push({
+          x:be, y:base, mode:'lines',
+          line:{color:'rgba(160,140,40,0.80)', width:1},
+          yaxis:yax, xaxis: xax, showlegend:false, hoverinfo:'skip',
+        });
+      }
+
+      const baseHex = TIME_CLR[t];
+      const [rr,gg,bb] = [1,3,5].map(o=>parseInt(baseHex.slice(o,o+2),16));
+      traces.push({
+        x:be, y:raw, mode:'lines',
+        line:{color:`rgba(${rr},${gg},${bb},${rawOpacity})`, width:rawWidth},
+        yaxis:yax, xaxis: xax, showlegend:false,
+        hovertemplate:`BE: %{x:.2f} eV<br>${t}: %{y:.1f}<extra></extra>`,
+      });
+
+      annotations.push({
+        xref: 'paper', yref: 'paper',
+        x: 0.98,
+        y: D[t][1] - 0.005,
+        text: bold ? `<b>${t}</b>` : t,
+        showarrow:false, xanchor:'right', yanchor:'top',
+        font:{size:FS.time, color:TIME_CLR[t], family:'Arial'},
+      });
+    }
+
+    annotations.push({
+      xref:'paper', yref:'paper', x: (1.0 - colWidth + 0.01), y:D[topTime][1],
+      text: bold ? `<b>${elemLabelB}</b>` : elemLabelB,
+      showarrow:false, xanchor:'left', yanchor:'top',
+      font:{size:FS.elem, color:'#1c2b3a', family:'Arial'},
+    });
+  }
+
+  // ── 布局定义 ──────────────────────────────────
+  const showTicks  = ytickMode !== 'none';
+  const yCommon = {
+    ...AX_Y,
+    showticklabels: showTicks,
+    tickfont:{size:9.5},
+    title:{text:''},
+  };
+
+  // Give every time row the same proportional headroom and footroom.
+  // Plotly's independent autorange otherwise makes high-intensity rows look taller.
+  const timeYRanges = {};
+  for(const t of activeTimes){
+    const refs = [Y_MAP_A[t], hasB ? Y_MAP_B[t] : null].filter(Boolean);
+    const values = traces
+      .filter(trace => refs.includes(trace.yaxis))
+      .flatMap(trace => Array.from(trace.y || []))
+      .map(Number)
+      .filter(Number.isFinite);
+    if(values.length){
+      const minY = Math.min(...values);
+      const maxY = Math.max(...values);
+      const spanY = Math.max(maxY - minY, Math.abs(maxY) * 0.05, 1e-9);
+      timeYRanges[t] = [minY - spanY * 0.08, maxY + spanY * 0.18];
+    }
+  }
+
+  const layout = {
+    plot_bgcolor:'white', paper_bgcolor:'white',
+    font:{family:'Arial', size:12, color:'black'},
+    showlegend:false,
+    margin:{l:38, r:16, t:16, b:52},
+    width: chartWidth,  
+    height: chartHeight,
+    annotations,
+    shapes: [],
+    // 关键机制 1：锁定 uirevision，阻止用户手动缩放（Zoom / Pan）在调参时发生复位
+    uirevision: currentElem, 
+
+    xaxis:{
+      ...AX_X,
+      domain: hasB ? domainA : [0.0, 1.0],
+      anchor:Y_MAP_A[bottomTime],
+      title:{text:'Binding Energy (eV)', font:{size:FS.xtitle}},
+      tickfont:{size:FS.xtick},
+    },
+  };
+
+  for(const t of activeTimes){
+    layout[plotlyLayoutAxisKey(Y_MAP_A[t])] = {
+      ...yCommon, domain:D[t], anchor:'x', range:timeYRanges[t]
+    };
+  }
+
+  // 精确设定结合能 X 轴区间（若输入框已被赋值）
+  if (!isNaN(xLimMaxVal) && !isNaN(xLimMinVal)) {
+    layout.xaxis.range = [xLimMaxVal, xLimMinVal]; // [左结合能Max, 右结合能Min]
+  } else {
+    layout.xaxis.autorange = 'reversed';
+  }
+
+  if(hasB) {
+    layout.xaxis2 = {
+      ...AX_X,
+      domain: domainB,
+      anchor: Y_MAP_B[bottomTime],
+      title:{text:'Binding Energy (eV)', font:{size:FS.xtitle}},
+      tickfont:{size:FS.xtick},
+      // 关键机制 2：使右列的 X 轴和左列 X 轴（结合能范围）强制产生双向同步绑定
+      matches: 'x' 
+    };
+    if (!isNaN(xLimMaxVal) && !isNaN(xLimMinVal)) {
+      layout.xaxis2.range = [xLimMaxVal, xLimMinVal];
+    } else {
+      layout.xaxis2.autorange = 'reversed';
+    }
+
+    // 同一时间点的左右 Y 轴保持一致比例。
+    for(const t of activeTimes){
+      layout[plotlyLayoutAxisKey(Y_MAP_B[t])] = {
+        ...yCommon, domain:D[t], anchor:'x2', matches:Y_MAP_A[t], range:timeYRanges[t]
+      };
+    }
+  }
+
+  Plotly.react('plotly-chart', traces, layout, {
+    responsive: false,
+    displayModeBar: true,
+    edits: {
+      annotationPosition: true,
+      annotationText:     true,
+    },
+  });
+
+  if(fdA.hasPeaks) renderTable();
+  document.getElementById('table-card').style.display = fdA.hasPeaks ? 'block' : 'none';
+  requestXpsHeight();
+}
+
+// ══════════════════════════════════════════════
+//  GRADIENT FILL (Smooth Overlay)
+// ══════════════════════════════════════════════
+function gradientFill(be, peak, base, pal, yax, xax){
+  const n = Math.min(be.length, peak.length, base.length);
+  const spans = Array.from({length:n}, (_,i) => Math.max(0, (peak[i]||0) - (base[i]||0)));
+  const maxSpan = Math.max(...spans, 1e-9);
+  const thresh  = maxSpan * 0.015;
+
+  const N = 20; 
+  const alpha = 0.03; 
+  const layers = [];
+
+  for (let k = 0; k < N; k++) {
+    const botFrac = k / N;
+    const topFrac = 1.0;
+
+    const xArr = [];
+    const yH = [];
+    const yL = [];
+
+    for (let i = 0; i < n; i++) {
+      const s = spans[i];
+      if (s >= thresh) {
+        xArr.push(be[i]);
+        yH.push((base[i]||0) + s * topFrac);
+        yL.push((base[i]||0) + s * botFrac);
+      }
+    }
+
+    if (xArr.length > 0) {
+      layers.push({
+        x: [...xArr, ...[...xArr].reverse()],
+        y: [...yH, ...yL.reverse()],
+        fill: 'toself',
+        mode: 'none',
+        fillcolor: `rgba(${pal.r},${pal.g},${pal.b},${alpha})`,
+        yaxis: yax,
+        xaxis: xax,
+        showlegend: false,
+        hoverinfo: 'skip',
+      });
+    }
+  }
+  return layers;
+}
+
+// ══════════════════════════════════════════════
+//  OTHER HELPERS
+// ══════════════════════════════════════════════
+function prepData(td, normMode){
+  let {be,raw,base,env,peaks} = td;
+  if(normMode==='max'){
+    const mx = Math.max(...raw)||1;
+    raw=raw.map(v=>v/mx); base=base.map(v=>v/mx);
+    env=env.map(v=>v/mx); peaks=peaks.map(pk=>pk.map(v=>v/mx));
+  } else if(normMode==='subtract'){
+    raw=raw.map((v,i)=>v-(base[i]||0));
+    env=env.map((v,i)=>v-(base[i]||0));
+    peaks=peaks.map(pk=>pk.map((v,i)=>v-(base[i]||0)));
+    base=base.map(()=>0);
+  }
+  return {be,raw,base,env,peaks};
+}
+
+function findPeakMax(be, peak, base){
+  let maxDiff=-Infinity, peakBE=NaN, peakY=0;
+  for(let i=0;i<be.length;i++){
+    const d=(peak[i]||0)-(base[i]||0);
+    if(d>maxDiff){ maxDiff=d; peakBE=be[i]; peakY=peak[i]||0; }
+  }
+  return {peakBE, peakY};
+}
+
+function rgbHex({r,g,b}){
+  return '#'+[r,g,b].map(v=>v.toString(16).padStart(2,'0')).join('');
+}
+
+function hexToRgb(hex) {
+  let c = hex.substring(1);
+  if (c.length === 3) {
+    c = c[0]+c[0] + c[1]+c[1] + c[2]+c[2];
+  }
+  const num = parseInt(c, 16);
+  return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
+}
+
+function trapz(x,y){
+  let a=0;
+  for(let i=0;i<x.length-1;i++) a+=0.5*Math.abs(x[i+1]-x[i])*(y[i]+y[i+1]);
+  return a;
+}
+
+// ══════════════════════════════════════════════
+//  PEAK TABLE
+// ══════════════════════════════════════════════
+function renderTable(){
+  const el = currentElem;
+  const tbody = document.getElementById('peak-tbody');
+  tbody.innerHTML='';
+
+  if(fileA.data?.[el]){
+    appendRows(fileA.data[el], "Sample A", 'A');
+  }
+  if(fileB.data?.[el]){
+    appendRows(fileB.data[el], "Sample B", 'B');
+  }
+
+  function appendRows(fd, sampleName, side) {
+    const presentTimes = getAvailableTimes(fd);
+    for(const [timeIndex, t] of presentTimes.entries()){
+      const {be,base,peaks} = fd.times[t];
+      const areas = peaks.map(pk => trapz(be, pk.map((v,i)=>Math.max(0,v-(base[i]||0)))));
+      const total = areas.reduce((s,a)=>s+a,0);
+
+      peaks.forEach((pk,i) => {
+        const {peakBE} = findPeakMax(be, pk, base);
+        const hex = peakSetting(side,el,i,'color');
+        const label = peakSettingAtTime(side,el,i,'label',fd.times[t]);
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><strong>${i===0 && timeIndex===0 ? sampleName : ''}</strong></td>
+          <td>${i===0 ? el : ''}</td>
+          <td>${i===0 ? t  : ''}</td>
+          <td><span class="chip" style="background:${hex}"></span>Peak ${i+1}</td>
+          <td>${label}</td>
+          <td>${isNaN(peakBE)?'—':peakBE.toFixed(2)}</td>
+          <td>${areas[i].toFixed(1)}</td>
+          <td>${total>0?(areas[i]/total*100).toFixed(1):'—'}</td>`;
+        tbody.appendChild(tr);
+      });
+    }
+  }
+}
+
+// ══════════════════════════════════════════════
+//  EXPORT
+// ══════════════════════════════════════════════
+function exportPNG(){
+  const w = parseFloat(document.getElementById('chart-w').value) || 850;
+  const h = parseFloat(document.getElementById('chart-h').value) || 510;
+  Plotly.downloadImage('plotly-chart',{
+    format: 'png',
+    filename: `XPS_Comparison_${currentElem}`,
+    width: w,
+    height: h,
+    scale: sixPairs.length ? 2 : 3
+  });
+}
+
+function exportSVG(){
+  const w = parseFloat(document.getElementById('chart-w').value) || 850;
+  const h = parseFloat(document.getElementById('chart-h').value) || 510;
+  Plotly.downloadImage('plotly-chart',{
+    format: 'svg',
+    filename: `XPS_Comparison_${currentElem}`,
+    width: w,
+    height: h
+  });
+}
+
+function exportMatplotlib(){
+  if(sixPairs.length){exportSixMatplotlib();return;}
+  const gd=document.getElementById('plotly-chart');
+  if(!gd||!gd.data?.length)return alert('Please load XPS data and render a plot first.');
+  const full=gd._fullLayout||gd.layout||{},clean=v=>Array.from(v||[]).map(n=>Number.isFinite(Number(n))?Number(n):null);
+  const plain=value=>String(value??'').replace(/<br\s*\/?>/gi,'\n').replace(/<sub>(.*?)<\/sub>/gi,'$_{$1}$').replace(/<sup>(.*?)<\/sup>/gi,'$^{$1}$').replace(/<[^>]+>/g,'');
+  const traces=Array.from(gd.data).filter(t=>t.visible!==false).map((t,i)=>({
+    x:clean(t.x),y:clean(t.y),name:plain(t.name||`Series ${i+1}`),xaxis:t.xaxis||'x',yaxis:t.yaxis||'y',mode:t.mode||'lines',
+    color:typeof(t.line?.color||t.marker?.color)==='string'?(t.line?.color||t.marker?.color):'#1f77b4',width:Number(t.line?.width)||1.5,
+    dash:t.line?.dash||'solid',opacity:Number.isFinite(Number(t.opacity))?Number(t.opacity):1,fill:t.fill||'none',fillcolor:typeof t.fillcolor==='string'?t.fillcolor:'#cccccc'
+  }));
+  const annotations=Array.from(gd.layout?.annotations||[]).map(a=>({
+    x:Number(a.x),y:Number(a.y),xref:a.xref||'x',yref:a.yref||'y',text:plain(a.text||''),
+    color:typeof a.font?.color==='string'?a.font.color:'#111111',size:Number(a.font?.size)||14,bold:/<b(?:\s|>)/i.test(String(a.text||'')),
+    xanchor:a.xanchor||'center',yanchor:a.yanchor||'middle',xshift:Number(a.xshift)||0,yshift:Number(a.yshift)||0
+  })).filter(a=>Number.isFinite(a.x)&&Number.isFinite(a.y)&&a.text);
+  const exportHasB=!!fileB.data?.[currentElem];
+  const exportFdA=fileA.data?.[currentElem],exportFdB=exportHasB?fileB.data?.[currentElem]:null;
+  const exportTimes=TIMES.filter(t=>getAvailableTimes(exportFdA).includes(t)||getAvailableTimes(exportFdB).includes(t));
+  const exportTopToBottom=[...exportTimes].reverse(),yRows={};
+  exportTopToBottom.forEach((t,i)=>{yRows[plotlyAxisRef(i+1)]=i;if(exportHasB)yRows[plotlyAxisRef(exportTimes.length+i+1)]=i;});
+  const rowYRanges=exportTopToBottom.map((t,i)=>{
+    const axis=full[plotlyLayoutAxisKey(plotlyAxisRef(i+1))];
+    return Array.isArray(axis?.range) ? axis.range.map(Number) : null;
+  });
+  const spec={width:Number(full.width)||1500,height:Number(full.height)||510,title:currentElem||'XPS',left:plain(document.getElementById('elem-label-a').value||currentElem||'Before'),right:plain(document.getElementById('elem-label-b').value||currentElem||'After'),hasB:exportHasB,
+    times:exportTopToBottom.map(t=>t.replace(/s$/,' s')),timeKeys:exportTopToBottom,timeColors:TIME_CLR,yRows,rowYRanges,
+    timeSize:Number(document.getElementById('fs-time')?.value)||17,elementSize:Number(document.getElementById('fs-elem')?.value)||17,boldLabels:document.getElementById('fw-labels')?.value==='bold',
+    xRange:Array.isArray(full.xaxis?.range)?full.xaxis.range.map(Number):null,border:Number(document.getElementById('border-width')?.value)||1.5,tick:Number(document.getElementById('fs-xtick')?.value)||14,axisTitle:Number(document.getElementById('fs-xtitle')?.value)||17,traces,annotations};
+  const bytes=new TextEncoder().encode(JSON.stringify(spec));let binary='';for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));const encoded=btoa(binary);
+  const py=String.raw`#!/usr/bin/env python3
+# Generated by Battery Data Studio XPS Analysis.
+# Install once: python3 -m pip install matplotlib
+# Run: python3 this_script.py
+import base64, json, re
+from pathlib import Path
+import matplotlib as mpl
+import matplotlib.pyplot as plt
+from matplotlib.transforms import ScaledTranslation
+SPEC=json.loads(base64.b64decode("${encoded}").decode("utf-8"))
+PX_TO_PT=72/96
+border_pt=max(.5,SPEC["border"]*PX_TO_PT)
+mpl.rcParams.update({"font.family":"sans-serif","font.sans-serif":["Arial","DejaVu Sans"],"axes.linewidth":border_pt,"axes.labelsize":SPEC["axisTitle"]*PX_TO_PT,"xtick.labelsize":SPEC["tick"]*PX_TO_PT,"ytick.labelsize":SPEC["tick"]*PX_TO_PT,"svg.fonttype":"none","pdf.fonttype":42})
+cols=2 if SPEC["hasB"] else 1
+rows=max(1,len(SPEC["times"]))
+fig,axes=plt.subplots(rows,cols,figsize=(max(7.0,SPEC["width"]/100),max(3.4,SPEC["height"]/100)),dpi=100,sharex="col",squeeze=False)
+row_map=SPEC["yRows"]; col_map={"x":0,"x2":1}; dashes={"solid":"-","dash":"--","dot":":","dashdot":"-."}
+def mpl_color(value):
+    match=re.fullmatch(r"rgba?\(([^)]+)\)",str(value).replace(" ",""))
+    if not match: return value
+    parts=[float(item) for item in match.group(1).split(",")]
+    rgb=[item/255 for item in parts[:3]]
+    return tuple(rgb+([parts[3]] if len(parts)>3 else [1]))
+for trace in SPEC["traces"]:
+    row=row_map.get(trace["yaxis"],0); col=col_map.get(trace["xaxis"],0)
+    if col>=cols: continue
+    ax=axes[row][col]; pairs=[(x,y) for x,y in zip(trace["x"],trace["y"]) if x is not None and y is not None]
+    if not pairs: continue
+    x=[p[0] for p in pairs]; y=[p[1] for p in pairs]
+    if trace["fill"]=="toself": ax.fill(x,y,color=mpl_color(trace["fillcolor"]),linewidth=0); continue
+    if "lines" in trace["mode"]: ax.plot(x,y,color=mpl_color(trace["color"]),linewidth=max(.35,trace["width"]*PX_TO_PT),linestyle=dashes.get(trace["dash"],"-"),alpha=trace["opacity"])
+    else: ax.scatter(x,y,color=mpl_color(trace["color"]),s=9,alpha=trace["opacity"])
+    if trace["fill"]=="tozeroy": ax.fill_between(x,0,y,color=mpl_color(trace["fillcolor"]),alpha=min(.3,trace["opacity"]))
+fallback_peak_colors={1:"#dc4650",2:"#9b5acd",3:"#32af6e",4:"#3c87d7",5:"#d79623"}
+for ann in SPEC["annotations"]:
+    if ann["xref"]=="paper" or ann["yref"]=="paper": continue
+    row=row_map.get(ann["yref"],0); col=col_map.get(ann["xref"],0)
+    if col>=cols: continue
+    text=ann["text"]
+    if "\n" not in text: text=re.sub(r"^(.*?)(?:\s+)([-+]?\d+(?:\.\d+)?)$",r"\1\n\2",text)
+    match=re.search(r"Peak\s+(\d+)",text,re.I)
+    color=ann.get("color") or (fallback_peak_colors.get(int(match.group(1))) if match else "#111111")
+    ha={"left":"left","center":"center","right":"right"}.get(ann.get("xanchor"),"center")
+    va={"top":"top","middle":"center","bottom":"bottom"}.get(ann.get("yanchor"),"bottom")
+    shift=ScaledTranslation(float(ann.get("xshift",0))/96,float(ann.get("yshift",0))/96,fig.dpi_scale_trans)
+    axes[row][col].text(ann["x"],ann["y"],text,transform=axes[row][col].transData+shift,fontsize=max(7,float(ann.get("size",14))*PX_TO_PT),fontweight="bold" if ann.get("bold") else "normal",color=mpl_color(color),ha=ha,va=va,linespacing=1.05,zorder=20)
+times=SPEC["times"]
+time_keys=SPEC.get("timeKeys",[item.replace(" ","") for item in times])
+time_colors=SPEC.get("timeColors",{"0s":"#2e8c2e","60s":"#1a9eb5","120s":"#c94a00"})
+row_ranges=SPEC.get("rowYRanges",[])
+label_weight="bold" if SPEC.get("boldLabels",True) else "normal"
+for row in range(rows):
+    for col in range(cols):
+        ax=axes[row][col]; ax.grid(False); ax.set_yticks([])
+        ax.spines["left"].set_visible(False); ax.spines["right"].set_visible(False); ax.spines["top"].set_visible(False)
+        if row<rows-1:
+            ax.spines["bottom"].set_visible(False); ax.tick_params(axis="x",bottom=False,labelbottom=False)
+        else:
+            ax.spines["bottom"].set_linewidth(border_pt); ax.tick_params(axis="x",direction="out",width=border_pt)
+            ax.set_xlabel("Binding Energy (eV)",fontweight="bold")
+        if row<len(row_ranges) and row_ranges[row]: ax.set_ylim(row_ranges[row])
+        if SPEC["xRange"]: ax.set_xlim(SPEC["xRange"])
+        else: ax.invert_xaxis()
+        key=time_keys[row] if row<len(time_keys) else times[row].replace(" ","")
+        ax.text(.98,.94,times[row].replace(" ",""),transform=ax.transAxes,ha="right",va="top",color=time_colors.get(key,"#333333"),fontsize=SPEC.get("timeSize",17)*PX_TO_PT,fontweight=label_weight)
+axes[0][0].text(.01,.98,SPEC["left"],transform=axes[0][0].transAxes,ha="left",va="top",fontsize=SPEC.get("elementSize",17)*PX_TO_PT,fontweight=label_weight,color="#1c2b3a")
+if cols==2: axes[0][1].text(.01,.98,SPEC["right"],transform=axes[0][1].transAxes,ha="left",va="top",fontsize=SPEC.get("elementSize",17)*PX_TO_PT,fontweight=label_weight,color="#1c2b3a")
+fig.subplots_adjust(left=.055,right=.985,top=.985,bottom=.13,hspace=.08,wspace=.08)
+base=Path(__file__).resolve().with_suffix("")
+for path,opts in [(Path(str(base)+".svg"),{}),(Path(str(base)+".pdf"),{}),(Path(str(base)+".png"),{"dpi":600})]: fig.savefig(path,bbox_inches="tight",pad_inches=.02,facecolor="white",**opts); print("Saved",path)
+if "agg" not in mpl.get_backend().lower(): plt.show()
+`;
+  const blob=new Blob([py],{type:'text/x-python;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`XPS_${currentElem||'Analysis'}_Matplotlib.py`;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+}
+
+function exportSixMatplotlib() {
+  const gd=document.getElementById('plotly-chart');
+  if(!gd?.data?.length)return alert('Load six XPS files first.');
+  const plain=value=>String(value??'').replace(/<br\s*\/?>/gi,'\n')
+    .replace(/<sub>(.*?)<\/sub>/gi,'$_{$1}$').replace(/<sup>(.*?)<\/sup>/gi,'$^{$1}$').replace(/<[^>]+>/g,'');
+  const clean=value=>Array.from(value||[]).map(item=>Number.isFinite(Number(item))?Number(item):null);
+  const traces=Array.from(gd.data).filter(t=>t.visible!==false).map(t=>({
+    x:clean(t.x),y:clean(t.y),xaxis:t.xaxis||'x',yaxis:t.yaxis||'y',mode:t.mode||'lines',
+    color:t.line?.color||'#333333',width:Number(t.line?.width)||1,
+    opacity:Number.isFinite(Number(t.opacity))?Number(t.opacity):1,fill:t.fill||'none',fillcolor:t.fillcolor||'#cccccc'
+  }));
+  const annotations=Array.from(gd.layout?.annotations||[]).filter(a=>a.xref!=='paper'&&a.yref!=='paper').map(a=>({
+    x:Number(a.x),y:Number(a.y),xref:a.xref||'x',yref:a.yref||'y',text:plain(a.text),
+    color:a.font?.color||'#111',size:Number(a.font?.size)||14,bold:/<b(?:\s|>)/i.test(String(a.text)),
+    xshift:Number(a.xshift)||0,yshift:Number(a.yshift)||0
+  }));
+  const spec={width:Number(document.getElementById('chart-w').value)||1200,
+    height:Number(document.getElementById('chart-h').value)||1260,axisMap:sixAxisMap,pairRanges:sixPairRanges,
+    xRange:gd.layout?.xaxis?.range||null,traces,annotations,
+    tickSize:Number(document.getElementById('fs-xtick').value)||14,
+    titleSize:Number(document.getElementById('fs-xtitle').value)||17,
+    elementSize:Number(document.getElementById('fs-elem').value)||17,
+    timeSize:Number(document.getElementById('fs-time').value)||17,
+    bold:document.getElementById('fw-labels').value==='bold',timeColors:TIME_CLR};
+  const bytes=new TextEncoder().encode(JSON.stringify(spec));let binary='';
+  for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
+  const encoded=btoa(binary);
+  const py=String.raw`#!/usr/bin/env python3
+# Generated by Battery Data Studio XPS six-file comparison.
+import base64, json, re
+from pathlib import Path
+import matplotlib as mpl
+import matplotlib.pyplot as plt
+from matplotlib.transforms import ScaledTranslation
+SPEC=json.loads(base64.b64decode("${encoded}").decode("utf-8"))
+PT=72/96
+PNG_DPI=300  # Raise to 600 if the journal specifically requires it.
+mpl.rcParams.update({"font.family":"sans-serif","font.sans-serif":["Arial","DejaVu Sans"],"svg.fonttype":"none","pdf.fonttype":42})
+mapping=SPEC["axisMap"]
+bands=max(1,len(mapping)//2)
+fig,axes=plt.subplots(bands,2,figsize=(max(8,SPEC["width"]/100),max(6,SPEC["height"]/100)),dpi=100,sharex=True,squeeze=False)
+axis_lookup={(item["x"],item["y"]):(index//2,index%2) for index,item in enumerate(mapping)}
+def color(value):
+    match=re.fullmatch(r"rgba?\(([^)]+)\)",str(value).replace(" ",""))
+    if not match:return value
+    parts=[float(part) for part in match.group(1).split(",")]
+    return tuple([v/255 for v in parts[:3]]+([parts[3]] if len(parts)>3 else [1]))
+for trace in SPEC["traces"]:
+    position=axis_lookup.get((trace["xaxis"],trace["yaxis"]))
+    if position is None:continue
+    ax=axes[position]
+    pairs=[(x,y) for x,y in zip(trace["x"],trace["y"]) if x is not None and y is not None]
+    if not pairs:continue
+    x=[item[0] for item in pairs];y=[item[1] for item in pairs]
+    if trace["fill"]=="toself":ax.fill(x,y,color=color(trace["fillcolor"]),linewidth=0);continue
+    if "lines" in trace["mode"]:ax.plot(x,y,color=color(trace["color"]),linewidth=max(.35,trace["width"]*PT),alpha=trace["opacity"])
+for annotation in SPEC["annotations"]:
+    position=axis_lookup.get((annotation["xref"],annotation["yref"]))
+    if position is None:continue
+    ax=axes[position]
+    shift=ScaledTranslation(annotation["xshift"]/96,annotation["yshift"]/96,fig.dpi_scale_trans)
+    ax.text(annotation["x"],annotation["y"],annotation["text"],transform=ax.transData+shift,
+        ha="center",va="bottom",fontsize=annotation["size"]*PT,
+        fontweight="bold" if annotation["bold"] else "normal",color=color(annotation["color"]),linespacing=1.05)
+for index,item in enumerate(mapping):
+    row=index//2;col=index%2;ax=axes[row][col]
+    ax.grid(False);ax.set_yticks([])
+    for side in ("left","right","top"):ax.spines[side].set_visible(False)
+    ax.spines["bottom"].set_visible(row==bands-1 or (index+2>=len(mapping) or mapping[index+2]["pair"]!=item["pair"]))
+    if ax.spines["bottom"].get_visible():
+        ax.spines["bottom"].set_linewidth(1.4)
+        ax.set_xlabel("Binding Energy (eV)",fontsize=SPEC["titleSize"]*PT,fontweight="bold",labelpad=2)
+        ax.tick_params(axis="x",direction="in",length=5,labelbottom=True,labelsize=SPEC["tickSize"]*PT)
+    else:ax.tick_params(axis="x",bottom=False,labelbottom=False)
+    ax.set_ylim(SPEC["pairRanges"][item["pair"]])
+    if SPEC["xRange"]:ax.set_xlim(SPEC["xRange"])
+    else:ax.invert_xaxis()
+    ax.text(.98,.93,item["time"],transform=ax.transAxes,ha="right",va="top",
+        color=SPEC["timeColors"].get(item["time"],"#178a9e"),fontsize=SPEC["timeSize"]*PT,
+        fontweight="bold" if SPEC["bold"] else "normal")
+    if row==0 or mapping[index-2]["pair"]!=item["pair"]:
+        ax.text(.01,1.04,item["label"],transform=ax.transAxes,
+            ha="left",va="bottom",fontsize=SPEC["elementSize"]*PT,fontweight="bold",color="#1c2b3a")
+fig.subplots_adjust(left=.05,right=.985,top=.965,bottom=.07,hspace=.65,wspace=.08)
+base=Path(__file__).resolve().with_suffix("")
+for path,opts in [(Path(str(base)+".svg"),{}),(Path(str(base)+".pdf"),{}),(Path(str(base)+".png"),{"dpi":PNG_DPI})]:
+    fig.savefig(path,bbox_inches="tight",pad_inches=.02,facecolor="white",**opts);print("Saved",path)
+if "agg" not in mpl.get_backend().lower():plt.show()
+`;
+  const blob=new Blob([py],{type:'text/x-python;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download=`XPS_${currentElem||'Analysis'}_Six_File_Matplotlib.py`;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+}
+
+function showLoad(v){ document.getElementById('loading').style.display = v ? 'flex' : 'none'; }
+
+// ══════════════════════════════════════════════
+//  AUTO EXECUTION AT STARTUP
+// ══════════════════════════════════════════════
+loadConfig(); // 启动时，自动从 localStorage 读取并应用上一次保存的历史配置
+</script>
+</body>
+</html>

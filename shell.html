@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Battery Data Studio Final</title>
+<style>
+:root{--bg:#eef2f6;--panel:#fff;--line:#d8e0ea;--text:#17202a;--muted:#667085;--accent:#2767a3;--green:#6b8e77;--danger:#b83b3b;--shadow:0 1px 4px rgba(17,24,39,.07)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Arial,Helvetica,sans-serif;height:100vh;display:flex;flex-direction:column}
+header{background:#1f2d3d;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 16px;min-height:58px}
+h1{margin:0;font-size:18px;line-height:1.2}
+header p{margin:2px 0 0;font-size:12px;color:rgba(255,255,255,.68)}
+button,.file-btn{border:1px solid transparent;border-radius:5px;min-height:32px;padding:6px 11px;font:700 12px Arial,Helvetica,sans-serif;cursor:pointer;background:#edf3f8;color:#203040;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button.primary{background:var(--accent);color:white}
+button.good{background:var(--green);color:white}
+button.danger{background:var(--danger);color:white}
+.file-btn input{display:none}
+input,select,textarea{min-height:31px;border:1px solid #c7d0dd;border-radius:5px;background:white;color:var(--text);font:12px Arial,Helvetica,sans-serif;padding:6px 7px}
+input[type=color]{padding:2px;width:34px}
+textarea{resize:vertical;line-height:1.45}
+.top{background:#f8fafc;border-bottom:1px solid var(--line);padding:8px 12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:start}
+.control-grid{display:grid;grid-template-columns:repeat(12,minmax(70px,1fr));gap:7px;align-items:end}
+.control-grid label{font-size:11px;font-weight:700;color:#344054;display:block;margin-bottom:3px}
+.control-grid input,.control-grid select{width:100%}
+.actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end}
+.tabs{display:flex;gap:6px;padding:8px 12px 0;background:#eef2f6}
+.tab{background:#fff;border-color:#cbd5e1}
+.tab.active{background:#1f2d3d;color:#fff;border-color:#1f2d3d}
+.workspace{flex:1;min-height:0;padding:8px 12px 12px}
+.module{display:none;height:100%;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);overflow:hidden}
+.module.active{display:block}
+iframe{width:100%;height:100%;border:0;background:white}
+body.xps-expanded{height:auto;min-height:100vh;display:block;overflow-y:auto}
+body.xps-expanded .workspace{height:auto;min-height:calc(100vh - 170px)}
+body.xps-expanded #module-xps{height:auto;overflow:visible}
+body.xps-expanded #frame-xps{display:block;min-height:calc(100vh - 190px)}
+.drawer{position:fixed;right:14px;top:76px;width:390px;max-width:calc(100vw - 28px);max-height:calc(100vh - 92px);overflow:auto;background:white;border:1px solid var(--line);border-radius:8px;box-shadow:0 14px 42px rgba(17,24,39,.24);padding:12px;z-index:50;display:none}
+.drawer.open{display:block}
+.drawer h2{font-size:14px;margin:0 0 10px}
+.drawer h3{font-size:12px;margin:14px 0 8px;color:#344054}
+.color-row{display:grid;grid-template-columns:1fr 42px;gap:8px;align-items:center;margin-bottom:6px;font-size:12px}
+.palette-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.palette-grid label{font-size:11px;font-weight:700;color:#344054}
+.subtools{display:grid;gap:8px}
+.muted{font-size:12px;color:var(--muted)}
+.status{font-size:11px;color:#49627c;min-width:220px;text-align:right}
+@media(max-width:1050px){.top{grid-template-columns:1fr}.actions{justify-content:flex-start}.control-grid{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Battery Data Studio Final</h1>
+    <p>GC + DEMS/Voltage + XPS + EIS + FTIR + UV-Vis + MS DAT + NMR · unified theme · color manager · rich text labels · peak-area aggregation</p>
+  </div>
+  <div id="status" class="status">Loading modules...</div>
+</header>
+
+<section class="top">
+  <div class="control-grid">
+    <div><label>Font</label><input id="theme-font" value="Arial"></div>
+    <div><label>Axis Title</label><input id="theme-axis-title" type="number" value="22"></div>
+    <div><label>Tick</label><input id="theme-tick" type="number" value="17"></div>
+    <div><label>Legend</label><input id="theme-legend" type="number" value="17"></div>
+    <div><label>Annotation</label><input id="theme-annotation" type="number" value="15"></div>
+    <div><label>Border Width</label><input id="theme-border" type="number" step="0.5" value="2.5"></div>
+    <div><label>Curve Width</label><input id="theme-curve" type="number" step="0.5" value="2.5"></div>
+    <div><label>Auto Labels</label><select id="theme-auto-labels"><option value="yes">On</option><option value="no">Off</option></select></div>
+    <div><label>Apply Scope</label><select id="theme-scope"><option value="active">Current tab</option><option value="all">All modules</option></select></div>
+  </div>
+  <div class="actions">
+    <button class="primary" onclick="applyThemeFromUI()">Apply Theme</button>
+    <button onclick="saveTheme()">Save Theme</button>
+    <button onclick="loadTheme()">Load Theme</button>
+    <button onclick="exportTheme()">Export Theme</button>
+    <label class="file-btn">Import Theme<input id="theme-import" type="file" accept=".json" onchange="importThemeFile(this.files[0])"></label>
+    <button class="good" onclick="toggleDrawer('colors')">Color Manager</button>
+    <button onclick="toggleDrawer('subscript')">Sub/Sup Editor</button>
+  </div>
+</section>
+
+<nav class="tabs">
+  <button class="tab active" data-module="gc" onclick="showModule('gc')">GC Analysis</button>
+  <button class="tab" data-module="voltage" onclick="showModule('voltage')">DEMS / Voltage</button>
+  <button class="tab" data-module="xps" onclick="showModule('xps')">XPS Analysis</button>
+  <button class="tab" data-module="eis" onclick="showModule('eis')">EIS Analysis</button>
+  <button class="tab" data-module="ftir" onclick="showModule('ftir')">FTIR Analysis</button>
+  <button class="tab" data-module="msdat" onclick="showModule('msdat')">MS DAT Merge</button>
+  <button class="tab" data-module="uv" onclick="showModule('uv')">UV-Vis Analysis</button>
+  <button class="tab" data-module="nmr" onclick="showModule('nmr')">NMR / Aggregation</button>
+</nav>
+
+<main class="workspace">
+  <section id="module-gc" class="module active"><iframe id="frame-gc" title="GC Analysis"></iframe></section>
+  <section id="module-voltage" class="module"><iframe id="frame-voltage" title="DEMS Voltage"></iframe></section>
+  <section id="module-xps" class="module"><iframe id="frame-xps" title="XPS Analysis"></iframe></section>
+  <section id="module-eis" class="module"><iframe id="frame-eis" title="EIS Analysis"></iframe></section>
+  <section id="module-ftir" class="module"><iframe id="frame-ftir" title="FTIR Analysis"></iframe></section>
+  <section id="module-msdat" class="module"><iframe id="frame-msdat" title="MS DAT Merge"></iframe></section>
+  <section id="module-uv" class="module"><iframe id="frame-uv" title="UV-Vis Analysis"></iframe></section>
+  <section id="module-nmr" class="module"><iframe id="frame-nmr" title="NMR Aggregation"></iframe></section>
+</main>
+
+<aside id="drawer-colors" class="drawer">
+  <div class="actions" style="justify-content:space-between;margin-bottom:8px">
+    <h2>Color Manager</h2>
+    <button onclick="toggleDrawer('colors')">Close</button>
+  </div>
+  <p class="muted">统一管理所有颜色。Palette 会同步到 GC/Voltage/EIS 线条；GC 组分色和体系色会同步到柱状图；XPS peak palette 会同步到峰颜色。</p>
+  <h3>Line Palette</h3>
+  <div id="palette-controls" class="palette-grid"></div>
+  <h3>GC Compound / System Colors</h3>
+  <div id="gc-color-controls"></div>
+  <h3>XPS Peak Palette</h3>
+  <div id="xps-color-controls"></div>
+  <div class="actions" style="justify-content:flex-start;margin-top:10px">
+    <button class="primary" onclick="applyColors()">Apply Colors</button>
+    <button onclick="exportTheme()">Export Theme</button>
+  </div>
+</aside>
+
+<aside id="drawer-subscript" class="drawer">
+  <div class="actions" style="justify-content:space-between;margin-bottom:8px">
+    <h2>Sub/Sup Editor</h2>
+    <button onclick="toggleDrawer('subscript')">Close</button>
+  </div>
+  <div class="subtools">
+    <label class="muted">输入图例/标注文本，可自动转换上下标，也可复制 HTML 格式到任意模块的名称映射或标签输入框。</label>
+    <textarea id="rich-input" rows="4" placeholder="例如 BF3, C2H4, CH2OH+"></textarea>
+    <div class="actions" style="justify-content:flex-start">
+      <button onclick="autoSubscript()">Auto Subscript</button>
+      <button onclick="wrapSelected('sub')">Sub</button>
+      <button onclick="wrapSelected('sup')">Sup</button>
+      <button onclick="wrapSelected('b')">Bold</button>
+      <button onclick="copyRichText()">Copy Text</button>
+    </div>
+    <textarea id="rich-output" rows="4" readonly></textarea>
+    <div id="rich-preview" style="border:1px solid #d8e0ea;border-radius:6px;padding:8px;min-height:38px;background:#fbfcfe"></div>
+  </div>
+</aside>
+
+<script>
+const SOURCES = __MODULE_SOURCES__;
+const DEFAULT_PALETTE = ["#1f77b4","#ff7f0e","#2ca02c","#d62728","#9467bd","#8c564b","#e377c2","#7f7f7f","#bcbd22","#17becf"];
+const GC_COLORS = [
+  ['picker-c2h4','C₂H₄','#EFD483'], ['picker-c2h6','C₂H₆','#BCD994'], ['picker-co','CO','#A1B6E5'],
+  ['picker-ch4','CH₄','#B9B3E3'], ['picker-co2','CO₂','#af7ac5'], ['picker-h2','H₂','#17becf'],
+  ['color-battery','Battery','#BCD994'], ['color-bottle','Bottle','#A1B6E5'], ['color-other','Other','#7f7f7f']
+];
+const XPS_COLORS = [
+  ['xps-0','Peak 1','#dc4650'], ['xps-1','Peak 2','#9b5acd'], ['xps-2','Peak 3','#32af6e'], ['xps-3','Peak 4','#3c87d7'], ['xps-4','Peak 5','#d79623']
+];
+let activeModule = 'gc';
+
+function decodeSource(b64) {
+  const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
+function init() {
+  for (const key of ['gc', 'voltage', 'xps', 'eis', 'ftir', 'uv', 'msdat', 'nmr']) {
+    const frame = document.getElementById('frame-' + key);
+    frame.onload = () => {
+      setTimeout(() => {
+        applyThemeToModule(key, getTheme());
+        applyColorsToModule(key, getTheme());
+        resizeModule(key);
+      }, 250);
+    };
+    frame.srcdoc = decodeSource(SOURCES[key]);
+  }
+  renderColorControls();
+  wireThemeInputs();
+  setStatus('Modules loaded. Apply Theme after opening data.');
+}
+
+function wireThemeInputs() {
+  ['theme-font','theme-axis-title','theme-tick','theme-legend','theme-annotation','theme-border','theme-curve','theme-auto-labels'].forEach(id => {
+    document.getElementById(id).addEventListener('change', () => applyThemeFromUI());
+  });
+}
+
+function showModule(key) {
+  activeModule = key;
+  document.body.classList.toggle('xps-expanded', key === 'xps');
+  document.querySelectorAll('.tab').forEach(btn => btn.classList.toggle('active', btn.dataset.module === key));
+  document.querySelectorAll('.module').forEach(sec => sec.classList.toggle('active', sec.id === 'module-' + key));
+  setTimeout(() => { resizeModule(key); applyThemeToModule(key, getTheme()); }, 120);
+  setTimeout(() => resizeModule(key), 360);
+  if (key === 'xps') setTimeout(resizeXpsFrame, 400);
+}
+
+function resizeXpsFrame() {
+  const frame = document.getElementById('frame-xps');
+  if (!frame || activeModule !== 'xps') return;
+  try {
+    const available = window.innerHeight - Math.max(80, frame.getBoundingClientRect().top) - 18;
+    const controlsHeight = Math.max(280, Math.min(window.innerHeight - 140, available));
+    frame.contentDocument.documentElement.style.setProperty('--xps-controls-height', Math.round(controlsHeight) + 'px');
+    frame.style.height = Math.max(700, frame.contentDocument.body.scrollHeight + 8) + 'px';
+  } catch (err) {}
+}
+window.addEventListener('resize', resizeXpsFrame);
+window.addEventListener('message', event => {
+  if (event.source !== document.getElementById('frame-xps')?.contentWindow || event.data?.type !== 'battery-xps-height') return;
+  resizeXpsFrame();
+});
+
+function targetModules() {
+  return document.getElementById('theme-scope').value === 'all' ? ['gc', 'voltage', 'xps', 'eis', 'ftir', 'uv', 'msdat', 'nmr'] : [activeModule];
+}
+
+function getFrame(key) { return document.getElementById('frame-' + key); }
+function getDoc(key) { return getFrame(key)?.contentDocument; }
+function getWin(key) { return getFrame(key)?.contentWindow; }
+
+function getTheme() {
+  const colors = {};
+  DEFAULT_PALETTE.forEach((_, i) => colors['palette-' + i] = document.getElementById('palette-' + i)?.value || DEFAULT_PALETTE[i]);
+  GC_COLORS.forEach(([id,, fallback]) => colors[id] = document.getElementById('cm-' + id)?.value || fallback);
+  XPS_COLORS.forEach(([id,, fallback]) => colors[id] = document.getElementById('cm-' + id)?.value || fallback);
+  return {
+    font: document.getElementById('theme-font').value || 'Arial',
+    axisTitle: Number(document.getElementById('theme-axis-title').value) || 22,
+    tick: Number(document.getElementById('theme-tick').value) || 17,
+    legend: Number(document.getElementById('theme-legend').value) || 17,
+    annotation: Number(document.getElementById('theme-annotation').value) || 15,
+    border: Number(document.getElementById('theme-border').value) || 2.5,
+    curve: Number(document.getElementById('theme-curve').value) || 2.5,
+    autoLabels: document.getElementById('theme-auto-labels').value === 'yes',
+    colors
+  };
+}
+
+function setTheme(theme) {
+  document.getElementById('theme-font').value = theme.font || 'Arial';
+  document.getElementById('theme-axis-title').value = theme.axisTitle ?? 22;
+  document.getElementById('theme-tick').value = theme.tick ?? 17;
+  document.getElementById('theme-legend').value = theme.legend ?? 17;
+  document.getElementById('theme-annotation').value = theme.annotation ?? 15;
+  document.getElementById('theme-border').value = theme.border ?? 2.5;
+  document.getElementById('theme-curve').value = theme.curve ?? 2.5;
+  document.getElementById('theme-auto-labels').value = theme.autoLabels === false ? 'no' : 'yes';
+  Object.entries(theme.colors || {}).forEach(([id, value]) => {
+    const el = document.getElementById(id) || document.getElementById('cm-' + id);
+    if (el) el.value = value;
+  });
+}
+
+function applyThemeFromUI() {
+  const theme = getTheme();
+  targetModules().forEach(key => {
+    applyThemeToModule(key, theme);
+    applyColorsToModule(key, theme);
+  });
+  setStatus('Theme applied to ' + targetModules().join(', ') + '.');
+}
+
+function applyThemeToModule(key, theme) {
+  const doc = getDoc(key);
+  const win = getWin(key);
+  if (!doc || !win) return;
+
+  doc.body.style.fontFamily = theme.font;
+
+  setInput(doc, 'style-axis-title', theme.axisTitle);
+  setInput(doc, 'style-tick', theme.tick);
+  setInput(doc, 'style-legend', theme.legend);
+  setInput(doc, 'style-annotation', theme.annotation);
+  setInput(doc, 'style-border', theme.border);
+  setInput(doc, 'style-curve', theme.curve);
+
+  if (theme.autoLabels) {
+    setChecked(doc, 'opt-show-comp', true);
+    setChecked(doc, 'opt-show-area', true);
+    setSelect(doc, 'annotate-peaks', 'yes');
+  }
+
+  if (key === 'xps') {
+    setInput(doc, 'fs-peak', theme.annotation);
+    setInput(doc, 'fs-time', theme.tick);
+    setInput(doc, 'fs-elem', theme.legend);
+    setInput(doc, 'fs-xtitle', theme.axisTitle);
+    setInput(doc, 'fs-xtick', theme.tick);
+    runInFrame(win, `if (typeof AX_X !== 'undefined') { AX_X.linewidth = ${JSON.stringify(theme.border)}; AX_X.tickwidth = ${JSON.stringify(theme.border)}; } if (typeof render === 'function') render();`);
+  } else if (key === 'uv') {
+    setInput(doc, 'style-axis-title', theme.axisTitle);
+    setInput(doc, 'style-tick', theme.tick);
+    setInput(doc, 'style-legend', theme.legend);
+    setInput(doc, 'style-border', theme.border);
+    setInput(doc, 'style-curve', theme.curve);
+    runInFrame(win, `if (typeof render === 'function') render();`);
+  } else if (key === 'eis') {
+    setInput(doc, 'axis-title-size', theme.axisTitle);
+    setInput(doc, 'tick-size', theme.tick);
+    setInput(doc, 'legend-size', theme.legend);
+    setInput(doc, 'border-width', theme.border);
+    setInput(doc, 'curve-width', theme.curve);
+    runInFrame(win, `if (typeof render === 'function') render();`);
+  } else if (key === 'msdat') {
+    runInFrame(win, `document.body.style.fontFamily = ${JSON.stringify(theme.font)};`);
+  } else if (key === 'nmr') {
+    setInput(doc, 'font-family', theme.font);
+    setInput(doc, 'axis-title-size', theme.axisTitle);
+    setInput(doc, 'tick-size', theme.tick);
+    setInput(doc, 'legend-size', theme.legend);
+    setInput(doc, 'annotation-size', theme.annotation);
+    setInput(doc, 'border-width', theme.border);
+    setInput(doc, 'curve-width', theme.curve);
+    runInFrame(win, `if (typeof render === 'function') render();`);
+  } else {
+    runInFrame(win, `if (typeof renderAll === 'function') renderAll();`);
+  }
+  resizeModule(key);
+}
+
+function renderColorControls() {
+  const palette = document.getElementById('palette-controls');
+  palette.innerHTML = DEFAULT_PALETTE.map((color, i) => `<label>Color ${i + 1}<input id="palette-${i}" type="color" value="${color}"></label>`).join('');
+  document.getElementById('gc-color-controls').innerHTML = GC_COLORS.map(([id, label, color]) => `<div class="color-row"><span>${label}</span><input id="cm-${id}" type="color" value="${color}"></div>`).join('');
+  document.getElementById('xps-color-controls').innerHTML = XPS_COLORS.map(([id, label, color]) => `<div class="color-row"><span>${label}</span><input id="cm-${id}" type="color" value="${color}"></div>`).join('');
+}
+
+function applyColors() {
+  const theme = getTheme();
+  targetModules().forEach(key => applyColorsToModule(key, theme));
+  setStatus('Colors applied to ' + targetModules().join(', ') + '.');
+}
+
+function applyColorsToModule(key, theme) {
+  const doc = getDoc(key);
+  const win = getWin(key);
+  if (!doc || !win) return;
+  const palette = DEFAULT_PALETTE.map((_, i) => theme.colors['palette-' + i] || DEFAULT_PALETTE[i]);
+
+  if (key === 'gc') {
+    GC_COLORS.forEach(([id]) => setInput(doc, id, theme.colors[id]));
+    runInFrame(win, `if (typeof COLORS !== 'undefined') { COLORS.splice(0, COLORS.length, ...${JSON.stringify(palette)}); } if (typeof renderAll === 'function') renderAll();`);
+  }
+  if (key === 'voltage') {
+    runInFrame(win, `if (typeof COLORS !== 'undefined') { COLORS.splice(0, COLORS.length, ...${JSON.stringify(palette)}); } if (typeof renderAll === 'function') renderAll();`);
+  }
+  if (key === 'uv') {
+    runInFrame(win, `if (typeof PALETTE !== 'undefined') { PALETTE.splice(0, PALETTE.length, ...${JSON.stringify(palette)}); } if (typeof state !== 'undefined' && Array.isArray(state.datasets)) { state.datasets.forEach((ds, i) => { ds.color = PALETTE[i % PALETTE.length]; }); } if (typeof renderList === 'function') renderList(); if (typeof render === 'function') render();`);
+  }
+  if (key === 'eis') {
+    runInFrame(win, `if (typeof PALETTE !== 'undefined') { PALETTE.splice(0, PALETTE.length, ...${JSON.stringify(palette)}); } if (typeof state !== 'undefined' && Array.isArray(state.datasets)) { state.datasets.forEach((ds, i) => { ds.color = PALETTE[i % PALETTE.length]; }); } if (typeof renderDataList === 'function') renderDataList(); if (typeof render === 'function') render();`);
+  }
+  if (key === 'xps') {
+    const xps = XPS_COLORS.map(([id]) => hexToRgb(theme.colors[id]));
+    runInFrame(win, `
+      if (typeof PEAK_PAL !== 'undefined') {
+        const vals = ${JSON.stringify(xps)};
+        vals.forEach((rgb, i) => { if (PEAK_PAL[i]) { PEAK_PAL[i].r = rgb[0]; PEAK_PAL[i].g = rgb[1]; PEAK_PAL[i].b = rgb[2]; } });
+      }
+      if (typeof render === 'function') render();
+    `);
+  }
+  resizeModule(key);
+}
+
+function setInput(doc, id, value) {
+  const el = doc.getElementById(id);
+  if (!el || value === undefined || value === null) return;
+  el.value = value;
+  el.dispatchEvent(new Event('input', {bubbles:true}));
+  el.dispatchEvent(new Event('change', {bubbles:true}));
+}
+
+function setChecked(doc, id, checked) {
+  const el = doc.getElementById(id);
+  if (!el) return;
+  el.checked = checked;
+  el.dispatchEvent(new Event('change', {bubbles:true}));
+}
+
+function setSelect(doc, id, value) {
+  const el = doc.getElementById(id);
+  if (!el) return;
+  el.value = value;
+  el.dispatchEvent(new Event('change', {bubbles:true}));
+}
+
+function runInFrame(win, code) {
+  try { win.eval(code); } catch (err) { console.warn('module update skipped', err); }
+}
+
+function resizeModule(key) {
+  const win = getWin(key);
+  const doc = getDoc(key);
+  if (!win || !doc) return;
+  try {
+    const plotly = win.Plotly;
+    if (plotly) {
+      doc.querySelectorAll('.js-plotly-plot').forEach(el => {
+        if (el._fullLayout) {
+          plotly.Plots.resize(el);
+        }
+      });
+    }
+  } catch (err) {}
+}
+
+function saveTheme() {
+  localStorage.setItem('battery-data-studio-theme', JSON.stringify(getTheme()));
+  setStatus('Theme saved.');
+}
+
+function loadTheme() {
+  const raw = localStorage.getItem('battery-data-studio-theme');
+  if (!raw) { setStatus('No saved theme found.'); return; }
+  setTheme(JSON.parse(raw));
+  applyThemeFromUI();
+}
+
+function exportTheme() {
+  const blob = new Blob([JSON.stringify(getTheme(), null, 2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'Battery_Data_Studio_Theme.json';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+async function importThemeFile(file) {
+  if (!file) return;
+  const theme = JSON.parse(await file.text());
+  setTheme(theme);
+  applyThemeFromUI();
+}
+
+function toggleDrawer(name) {
+  const target = document.getElementById('drawer-' + name);
+  document.querySelectorAll('.drawer').forEach(drawer => {
+    if (drawer !== target) drawer.classList.remove('open');
+  });
+  target.classList.toggle('open');
+}
+
+function autoSubscript() {
+  const input = document.getElementById('rich-input').value;
+  const output = input.replace(/([A-Za-z\)\]])([0-9]+)/g, (_, a, nums) => a + '<sub>' + nums + '</sub>').replace(/\+/g, '<sup>+</sup>');
+  setRichOutput(output);
+}
+
+function wrapSelected(tag) {
+  const el = document.getElementById('rich-input');
+  const start = el.selectionStart ?? 0;
+  const end = el.selectionEnd ?? el.value.length;
+  const selected = el.value.slice(start, end) || el.value;
+  const wrapped = '<' + tag + '>' + selected + '</' + tag + '>';
+  if (start === end) setRichOutput(wrapped);
+  else {
+    el.value = el.value.slice(0, start) + wrapped + el.value.slice(end);
+    setRichOutput(el.value);
+  }
+}
+
+function setRichOutput(text) {
+  document.getElementById('rich-output').value = text;
+  document.getElementById('rich-preview').innerHTML = text;
+}
+
+async function copyRichText() {
+  const text = document.getElementById('rich-output').value || document.getElementById('rich-input').value;
+  try { await navigator.clipboard.writeText(text); setStatus('Rich text copied.'); }
+  catch { setStatus('Copy failed; select manually.'); }
+}
+
+function hexToRgb(hex) {
+  const clean = String(hex || '#777777').replace('#','');
+  return [0,2,4].map(i => parseInt(clean.slice(i, i + 2), 16));
+}
+
+function setStatus(text) {
+  document.getElementById('status').textContent = text;
+}
+
+window.addEventListener('load', init);
+</script>
+</body>
+</html>
